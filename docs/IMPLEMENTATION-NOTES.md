@@ -164,7 +164,7 @@
   capped batches and project only fixed safe columns; JSON and CSV share the same projection.
 - Added normalized Trakt preset validation and notices, structured source-gate coverage, and
   accessibility checks for the secondary tables. Kept screenshot generation fixture-only and
-  documented the three screenshots that are generated but not checked in.
+  documented the four screenshot outputs.
 - Verification: `make lintfix`, `make lint`, `make test`, and `make coverage` run before handoff.
 
 

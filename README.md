@@ -64,6 +64,7 @@ file at `ENV_FILE`. Secrets are commented out in `.env.example`.
 | `QUERY_TIMEOUT_MS` | `2000` | Maximum read transaction duration; must stay under 5 s. |
 | `CACHE_TTL_SECONDS` | `60` | Cache time-to-live. |
 | `CACHE_MAX_ENTRIES` | `256` | Per-process cache bound. |
+| `MOUNTINFO_PATH` | `/proc/self/mountinfo` | Mount table path for validation; tests and fixture screenshots can provide a synthetic table. Production leaves it unset. |
 | `WISHLIST_DB_PATH` | unset | Wishlist database file; unset hides the tab. |
 | `WISHLIST_CONFIG_PATH` | unset | Optional read-only config file, names only. |
 | `WISHLIST_NAME_OVERRIDES` | `{}` | JSON identifier-to-name map. |
@@ -226,9 +227,8 @@ generates ignored local sample DBs; `scripts/make_fixtures.py --scale 10x` creat
 synthetic set for performance checks. See `docs/DESIGN.md` for the detailed behavior and phase
 acceptance criteria, and `docs/GITHUB-SETUP.md` for the GitHub setup checklist.
 
-Screenshots are generated from synthetic fixture data and are not checked in.
-To generate the four screenshots, install the
-optional screenshot tools and Chromium, then run:
+Screenshots use synthetic fixture data and render at a 1290 × 690 CSS-pixel tablet viewport.
+Generate all four with the optional screenshot tools and Playwright's Chromium browser:
 
 ```sh
 uv sync --group dev --group screenshots
@@ -237,4 +237,5 @@ uv run python scripts/make_screenshots.py
 ```
 
 The script writes `wishlists.png`, `trakt.png`, `adult.png`, and `status.png` under
-`docs/screenshots/`; it exits with an actionable message if Playwright or its browser is missing.
+`docs/screenshots/`. It exits with an actionable install command if Playwright or its browser is
+missing.

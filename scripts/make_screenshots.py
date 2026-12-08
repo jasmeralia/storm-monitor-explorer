@@ -16,6 +16,30 @@ OUTPUTS = {
     "adult": "/videos",
     "status": "/status",
 }
+PAGE_OPTIONS = {"viewport": {"width": 1290, "height": 690}, "color_scheme": "dark"}
+
+
+def build_mountinfo_text(wishlist: Path, trakt: Path, adult_directory: Path) -> str:
+    """Build read-only synthetic mounts for each screenshot database fixture."""
+
+    def escape(path: Path) -> str:
+        return (
+            str(path.resolve())
+            .replace("\\", "\\134")
+            .replace(" ", "\\040")
+            .replace("\t", "\\011")
+            .replace("\n", "\\012")
+        )
+
+    mounts = (
+        (101, "/fixture-wishlists", wishlist, "fixture-wishlists"),
+        (102, "/fixture-trakt", trakt, "fixture-trakt"),
+        (103, "/fixture-adult", adult_directory, "fixture-adult"),
+    )
+    return "".join(
+        f"{mount_id} 1 0:{mount_id} {root} {escape(path)} ro,relatime - ext4 {device} ro\n"
+        for mount_id, root, path, device in mounts
+    )
 
 
 def _port() -> int:
@@ -58,6 +82,8 @@ def capture(output_dir: Path) -> None:
     wishlist = build_wishlist_db(work / "wishlists.sqlite3")
     trakt = build_trakt_db(work / "trakt.sqlite3")
     adult = build_adult_db(work / "adult" / "state.sqlite3")
+    mountinfo_path = work / "mountinfo"
+    mountinfo_path.write_text(build_mountinfo_text(wishlist, trakt, adult.parent), encoding="utf-8")
     port = _port()
     environment = os.environ.copy()
     environment.update(
@@ -69,6 +95,7 @@ def capture(output_dir: Path) -> None:
             "WISHLIST_DB_PATH": str(wishlist),
             "TRAKT_DB_PATH": str(trakt),
             "ADULT_DB_PATH": str(adult),
+            "MOUNTINFO_PATH": str(mountinfo_path),
             "SESSION_SECRET": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
             "COOKIE_SECURE": "false",
             "ENV_FILE": str(ROOT / ".screenshot-no-env"),
@@ -93,7 +120,7 @@ def capture(output_dir: Path) -> None:
                     "A Playwright Chromium browser is missing. Run "
                     "`uv run playwright install chromium`."
                 ) from exc
-            page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
+            page = browser.new_page(**PAGE_OPTIONS)
             for name, path in OUTPUTS.items():
                 page.goto(base + path, wait_until="networkidle")
                 page.screenshot(path=output_dir / f"{name}.png", full_page=True)
@@ -105,6 +132,7 @@ def capture(output_dir: Path) -> None:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        mountinfo_path.unlink(missing_ok=True)
         for item in sorted(work.glob("**/*"), reverse=True):
             if item.is_file():
                 item.unlink()

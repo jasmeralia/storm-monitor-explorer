@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     query_timeout_ms: int = Field(default=2000, ge=1, lt=5000)
     cache_ttl_seconds: int = Field(default=60, ge=1)
     cache_max_entries: int = Field(default=256, ge=1)
+    mountinfo_path: Path = Field(
+        default=Path("/proc/self/mountinfo"),
+        description="Path to the mount table used to validate database mounts.",
+    )
     wishlist_db_path: Path | None = None
     wishlist_config_path: Path | None = None
     wishlist_name_overrides: dict[str, str] = Field(default_factory=dict)

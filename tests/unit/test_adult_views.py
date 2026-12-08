@@ -120,6 +120,34 @@ def test_adult_detail_has_htmx_target_and_plain_link_fallback(tmp_path) -> None:
     assert "Synthetic description" in fragment.text
 
 
+def test_adult_incompatible_page_uses_adult_heading(tmp_path) -> None:
+    from storm_monitor_explorer.config import Settings
+
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    mountinfo = tmp_path / "mountinfo"
+    mountinfo.write_text(
+        f"24 21 8:1 /adult {tmp_path.resolve()} rw,relatime - ext4 /dev/sda1 rw\n",
+        encoding="utf-8",
+    )
+    settings = Settings(
+        _env_file=None,
+        auth_mode="none",
+        allow_unauthenticated=True,
+        host="127.0.0.1",
+        wishlist_db_path=wishlist,
+        adult_db_path=adult,
+        mountinfo_path=mountinfo,
+    )
+    page = TestClient(create_app(settings)).get("/videos")
+    assert page.status_code == 503
+    import re
+
+    heading = re.search(r"<h1>([^<]+)</h1>", page.text)
+    assert heading is not None
+    assert heading.group(1) == "Videos"
+
+
 def test_adult_toolbar_keeps_common_filters_visible_and_rest_in_more(tmp_path) -> None:
     wishlist = build_wishlist_db(tmp_path / "wishlist.db")
     adult = build_adult_db(tmp_path / "adult" / "state.db")

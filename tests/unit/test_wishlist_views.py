@@ -407,8 +407,10 @@ def test_changes_lists_and_item_detail_routes_use_fixture_history(tmp_path) -> N
     assert "orphaned" not in lists.text.lower()
     detail = client.get("/wishlists/item?platform=example_store&list=LIST0001&id=ITEM0001")
     assert detail.status_code == 200
-    assert "<svg" in detail.text
-    assert 'points="' in detail.text or "<path " in detail.text
+    assert "USD 12.00 on 2026-12-02 00:00" in detail.text
+    assert "<svg" not in detail.text
+    assert "$24.00" in detail.text
+    assert "$12.00" in detail.text
     assert "2026-10-01" in detail.text
 
 
@@ -419,6 +421,103 @@ def test_wishlist_history_routes_report_missing_and_unavailable_records(tmp_path
     missing = client.get("/wishlists/item?platform=example_store&list=LIST0001&id=UNKNOWN")
     assert missing.status_code == 404
     assert "Item 0001" not in missing.text
+
+
+def test_removed_wishlist_item_uses_latest_observation_name_and_currency(tmp_path) -> None:
+    import sqlite3
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "DELETE FROM items WHERE platform=? AND wishlist_id=? AND item_id=?",
+            ("example_store", "LIST0001", "ITEM0001"),
+        )
+        connection.execute(
+            "DELETE FROM item_observations WHERE platform=? AND wishlist_id=? AND item_id=?",
+            ("example_store", "LIST0001", "ITEM0001"),
+        )
+        connection.executemany(
+            "INSERT INTO item_observations "
+            "(observed_at,platform,wishlist_id,item_id,name,price_cents,currency,present) "
+            "VALUES (?,?,?,?,?,?,?,1)",
+            [
+                (
+                    "2026-01-01T00:00:00Z",
+                    "example_store",
+                    "LIST0001",
+                    "ITEM0001",
+                    "Sample Item",
+                    800,
+                    "USD",
+                ),
+                (
+                    "2026-01-02T00:00:00Z",
+                    "example_store",
+                    "LIST0001",
+                    "ITEM0001",
+                    "Sample Item Latest",
+                    900,
+                    "EUR",
+                ),
+            ],
+        )
+
+    response = TestClient(create_app(settings_for(str(database)))).get(
+        "/wishlists/item?platform=example_store&list=LIST0001&id=ITEM0001"
+    )
+
+    assert response.status_code == 200
+    assert "<h1>Sample Item Latest</h1>" in response.text
+    assert "EUR 9.00" in response.text
+    assert "multiple currencies" in response.text
+
+
+def test_wishlist_chart_reports_unavailable_history_capability(tmp_path) -> None:
+    import sqlite3
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE item_observations")
+    response = TestClient(create_app(settings_for(str(database)))).get(
+        "/wishlists/item?platform=example_store&list=LIST0001&id=ITEM0001"
+    )
+    assert response.status_code == 200
+    assert "Price history isn't available." in response.text
+
+
+def test_wishlist_item_row_drawer_loads_full_price_chart(tmp_path) -> None:
+    import sqlite3
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO item_observations "
+            "(observed_at,platform,wishlist_id,item_id,name,price_cents,currency,available,"
+            "present) "
+            "VALUES (?,?,?,?,?,?,?,1,1)",
+            (
+                "2026-12-03T00:00:00Z",
+                "example_store",
+                "LIST0001",
+                "ITEM0001",
+                "Item 0001",
+                1100,
+                "USD",
+            ),
+        )
+    client = TestClient(create_app(settings_for(str(database))))
+
+    listing = client.get("/wishlists")
+    drawer = client.get(
+        "/wishlists/item?platform=example_store&list=LIST0001&id=ITEM0001",
+        headers={"HX-Request": "true"},
+    )
+
+    assert 'hx-trigger="toggle once"' in listing.text
+    assert drawer.status_code == 200
+    assert '<main id="main-content">' not in drawer.text
+    assert 'viewBox="0 0 640 280"' in drawer.text
+    assert "Retained item observations" in drawer.text
 
 
 def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_path) -> None:
@@ -454,14 +553,25 @@ def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_
 
     assert response.status_code == 200
     assert "Showing 500 of 501 observations." in response.text
+    assert "Current USD 5.01" in response.text
+    assert "2026-01-01 00:00 to 2026-01-01 08:20" in response.text
+    assert 'viewBox="0 0 640 280"' in response.text
+    assert "price-chart-point-hidden" in response.text
+    assert 'style="' not in response.text
     assert "2026-01-01 08:20" in response.text
     assert "2026-01-01 00:01" in response.text
-    assert "2026-01-01 00:00" not in response.text
+    observation_table = response.text.split("<caption>Retained item observations", 1)[1].split(
+        "</table>", 1
+    )[0]
+    assert "2026-01-01 00:00" not in observation_table
     assert 'name="page"' not in response.text
     assert "Next" in response.text
     second = client.get(url + "&page=2")
     assert "2026-01-01 00:00" in second.text
-    assert "2026-01-01 00:01" not in second.text
+    second_table = second.text.split("<caption>Retained item observations", 1)[1].split(
+        "</table>", 1
+    )[0]
+    assert "2026-01-01 00:01" not in second_table
     assert "Previous" in second.text
     invalid = client.get(url + "&page=-3")
     assert "Invalid page value was ignored." in invalid.text
@@ -675,7 +785,7 @@ def test_wishlist_detail_chart_excludes_negative_one_price_sentinel(tmp_path) ->
     response = TestClient(create_app(settings_for(str(database)))).get(
         "/wishlists/item?platform=example_store&list=LIST0001&id=ITEM0001"
     )
-    assert '<path fill="none" stroke="currentColor" d=""/>' in response.text
+    assert "No price recorded yet." in response.text
 
 
 def test_sale_basis_precedence_and_changes_filters(tmp_path) -> None:

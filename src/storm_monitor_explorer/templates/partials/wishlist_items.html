@@ -81,7 +81,7 @@
   {% for item in results['items'] %}
     <tr>
       {% if settings.show_thumbnails %}<td>{% if item.image_url_safe %}<img class="thumbnail" src="{{ item.image_url_safe }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}</td>{% endif %}
-      <th scope="row"><a href="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}">{{ item.name }}</a></th>
+      <th scope="row"><a href="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}">{{ item.name }}</a><details class="wishlist-row-history" hx-get="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}" hx-trigger="toggle once" hx-target="find .wishlist-row-detail"><summary>History</summary><div class="wishlist-row-detail">Open to load price history.</div></details></th>
       <td>{% if item.wishlist_url %}<a href="{{ item.wishlist_url }}" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ item.wishlist_name }}</a>{% else %}{{ item.wishlist_name }}{% endif %}</td>
       <td>{{ item.platform }}</td>
       <td>{{ item.binding or '—' }}</td>

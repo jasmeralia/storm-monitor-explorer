@@ -24,6 +24,7 @@ from storm_monitor_explorer.sources.wishlists import (
 from storm_monitor_explorer.web.context import template_context, unambiguous_cache_key
 from storm_monitor_explorer.web.dates import date_range_bounds
 from storm_monitor_explorer.web.params import PAGE_OPTIONS
+from storm_monitor_explorer.web.svg import PriceChart, compute_price_chart
 
 router = APIRouter()
 DETAIL_OBSERVATION_LIMIT = 500
@@ -555,6 +556,7 @@ def item_detail(request: Request) -> HTMLResponse:
             (platform, wishlist_id, item_id),
         ).fetchone()
         observations: list[dict[str, Any]] = []
+        chart_observations: list[dict[str, Any]] = []
         observation_total = 0
         observations_truncated = False
         if "history" in capabilities:
@@ -568,7 +570,8 @@ def item_detail(request: Request) -> HTMLResponse:
             selected_observations = [
                 dict(value)
                 for value in database.execute(
-                    "SELECT observed_at, price_cents, available, present FROM item_observations "
+                    "SELECT observed_at, price_cents, available, present, name, currency, "
+                    "compare_at_price_cents, id FROM item_observations "
                     "WHERE platform=? AND wishlist_id=? AND item_id=? "
                     "ORDER BY observed_at DESC, id DESC LIMIT ? OFFSET ?",
                     (
@@ -581,6 +584,16 @@ def item_detail(request: Request) -> HTMLResponse:
                 ).fetchall()
             ]
             observations = selected_observations
+            chart_observations = [
+                dict(value)
+                for value in database.execute(
+                    "SELECT observed_at, price_cents, available, present, name, currency, "
+                    "compare_at_price_cents, id FROM item_observations "
+                    "WHERE platform=? AND wishlist_id=? AND item_id=? "
+                    "ORDER BY observed_at ASC, id ASC",
+                    (platform, wishlist_id, item_id),
+                ).fetchall()
+            ]
             observations_truncated = observation_total > DETAIL_OBSERVATION_LIMIT
         events: list[dict[str, Any]] = []
         if "events" in capabilities:
@@ -596,7 +609,7 @@ def item_detail(request: Request) -> HTMLResponse:
         if row is None:
             if not observations:
                 return {"item": None, "observations": [], "events": events}
-            latest = observations[-1]
+            latest = chart_observations[-1]
             item = {
                 "platform": platform,
                 "wishlist_id": wishlist_id,
@@ -605,7 +618,7 @@ def item_detail(request: Request) -> HTMLResponse:
                 "price_cents": latest.get("price_cents"),
                 "currency": latest.get("currency", ""),
                 "available": latest.get("available"),
-                "first_seen": observations[0]["observed_at"],
+                "first_seen": chart_observations[0]["observed_at"],
                 "last_seen": latest["observed_at"],
             }
         else:
@@ -613,6 +626,7 @@ def item_detail(request: Request) -> HTMLResponse:
         return {
             "item": item,
             "observations": observations,
+            "chart_observations": chart_observations,
             "observations_truncated": observations_truncated,
             "observation_total": observation_total,
             "events": events,
@@ -624,26 +638,27 @@ def item_detail(request: Request) -> HTMLResponse:
     if result["item"] is None:
         raise HTTPException(status_code=404)
     observations = result["observations"]
-    prices = [
-        int(row["price_cents"])
-        for row in observations
-        if row["present"] and row["price_cents"] is not None and int(row["price_cents"]) > 0
-    ]
-    maximum = max(prices, default=1)
-    path_parts: list[str] = []
-    previous = False
-    for index, row in enumerate(observations):
-        if not row["present"] or row["price_cents"] is None or int(row["price_cents"]) <= 0:
-            previous = False
-            continue
-        x = f"{index * 100 / max(1, len(observations) - 1):.1f}"
-        y = f"{90 - int(row['price_cents']) * 80 / maximum:.1f}"
-        path_parts.append(f"H{x} V{y}" if previous else f"M{x},{y}")
-        previous = True
-    chart = (
-        '<svg role="img" aria-label="Price history" viewBox="0 0 100 100" '
-        'xmlns="http://www.w3.org/2000/svg"><path fill="none" '
-        'stroke="currentColor" d="' + " ".join(path_parts) + '"/></svg>'
+    chart_observations = result.get("chart_observations", [])
+    chart_currency = str(result["item"].get("currency") or "USD")
+    currencies = {str(row.get("currency") or chart_currency) for row in chart_observations}
+    if chart_observations:
+        chart_currency = str(chart_observations[-1].get("currency") or chart_currency)
+    mixed_note = (
+        f"Values are shown as {chart_currency}; this item's retained history includes "
+        "multiple currencies."
+        if len(currencies) > 1
+        else ""
+    )
+    has_history = "history" in capabilities
+    chart: PriceChart = (
+        compute_price_chart(
+            chart_observations,
+            currency=chart_currency,
+            display_timezone=request.app.state.settings.display_timezone,
+            note=mixed_note,
+        )
+        if has_history
+        else PriceChart("unavailable", chart_currency)
     )
     query = urlencode({"platform": platform, "list": wishlist_id, "id": item_id})
     page_count = max(
@@ -651,29 +666,31 @@ def item_detail(request: Request) -> HTMLResponse:
         (int(result["observation_total"]) + DETAIL_OBSERVATION_LIMIT - 1)
         // DETAIL_OBSERVATION_LIMIT,
     )
-    return _templates(request).TemplateResponse(
+    context = _context(
         request,
-        "wishlists/item.html",
-        _context(
-            request,
-            str(result["item"]["name"]),
-            item=result["item"],
-            observations=observations,
-            observations_truncated=result["observations_truncated"],
-            observation_total=result["observation_total"],
-            page=page,
-            page_count=page_count,
-            previous_url=f"?{query}&page={page - 1}" if page > 1 else "",
-            next_url=f"?{query}&page={page + 1}" if page < page_count else "",
-            events=result["events"],
-            chart=chart,
-            notices=[page_notice] if page_notice else [],
-            product_url_safe=safe_external_url(result["item"].get("product_url")),
-            wishlist_url_safe=safe_external_url(
-                request.app.state.wishlist_resolver.wishlist_url(platform, wishlist_id)
-            ),
+        str(result["item"]["name"]),
+        item=result["item"],
+        observations=observations,
+        observations_truncated=result["observations_truncated"],
+        observation_total=result["observation_total"],
+        page=page,
+        page_count=page_count,
+        previous_url=f"?{query}&page={page - 1}" if page > 1 else "",
+        next_url=f"?{query}&page={page + 1}" if page < page_count else "",
+        events=result["events"],
+        chart=chart,
+        notices=[page_notice] if page_notice else [],
+        product_url_safe=safe_external_url(result["item"].get("product_url")),
+        wishlist_url_safe=safe_external_url(
+            request.app.state.wishlist_resolver.wishlist_url(platform, wishlist_id)
         ),
     )
+    template = (
+        "wishlists/item_drawer.html"
+        if request.headers.get("HX-Request", "").lower() == "true"
+        else "wishlists/item.html"
+    )
+    return _templates(request).TemplateResponse(request, template, context)
 
 
 def _pagination(request: Request) -> tuple[int, int, list[str]]:

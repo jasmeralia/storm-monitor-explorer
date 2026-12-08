@@ -1,0 +1,31 @@
+{% if chart.kind == 'unavailable' %}
+<p>Price history isn't available.</p>
+{% elif chart.kind == 'subscription' %}
+<p>Subscription videos don't have a per-video price history.</p>
+{% elif chart.kind == 'empty' %}
+<p>No price recorded yet.</p>
+{% elif chart.kind == 'single' %}
+<p>{{ chart.summary }}</p>{% if chart.note %}<p>{{ chart.note }}</p>{% endif %}
+{% elif chart.kind == 'chart' %}
+<p class="price-chart-summary">{{ chart.summary }}</p>
+{% if chart.note %}<p class="price-chart-note">{{ chart.note }}</p>{% endif %}
+<div class="price-chart-scroll">
+  <div class="price-chart-interaction" data-price-chart>
+    <svg class="price-chart" viewBox="0 0 640 280" role="img" aria-labelledby="price-chart-title" aria-describedby="price-chart-description" tabindex="0">
+      <title id="price-chart-title">{{ chart.currency }} price history</title>
+      <desc id="price-chart-description">{{ chart.summary }} Use the arrow keys to inspect observations.</desc>
+      {% for point in chart.points %}{% if point.available is sameas false %}<rect class="price-chart-unavailable" x="{{ point.x }}" y="16" width="{{ (chart.points[loop.index0 + 1].x - point.x) if not loop.last else 0 }}" height="196" />{% endif %}{% endfor %}
+      {% for y, label in chart.ticks %}<line class="price-chart-grid" x1="60" y1="{{ y }}" x2="624" y2="{{ y }}"/><text class="price-chart-label" x="54" y="{{ y + 4 }}" text-anchor="end">{{ label }}</text>{% endfor %}
+      <line class="price-chart-axis" x1="60" y1="16" x2="60" y2="212"/>
+      <line class="price-chart-axis" x1="60" y1="212" x2="624" y2="212"/>
+      <text class="price-chart-axis-title" transform="rotate(-90 16 114)" x="16" y="114" text-anchor="middle">Price ({{ chart.currency }})</text>
+      {% for x, label in chart.date_ticks %}<text class="price-chart-label price-chart-date" transform="rotate(-48 {{ x }} 220)" x="{{ x }}" y="220" text-anchor="end">{{ label }}</text>{% endfor %}
+      {% if chart.compare_path %}<path class="price-chart-compare" d="{{ chart.compare_path }}"/>{% endif %}
+      <path class="price-chart-line" d="{{ chart.path }}"/>
+      <line class="price-chart-guide" x1="60" y1="16" x2="60" y2="212"/>
+      {% for point in chart.points %}{% if point.price_cents is not none %}<circle class="price-chart-point{% if not chart.show_markers %} price-chart-point-hidden{% endif %}" cx="{{ point.x }}" cy="{{ point.y }}" r="4" data-point-index="{{ loop.index0 }}" data-point-x="{{ point.x }}" data-point-y="{{ point.y }}" data-point-date="{{ point.date_label }}" data-point-price="{{ point.price_label }}" aria-hidden="true"/>{% endif %}{% endfor %}
+    </svg>
+    <output class="price-chart-tooltip" aria-live="polite" hidden></output>
+  </div>
+</div>
+{% endif %}

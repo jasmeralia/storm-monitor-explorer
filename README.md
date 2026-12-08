@@ -99,6 +99,15 @@ history-dependent features. Trakt requires `watchlist_items`; databases without 
 incompatible source. Adult discounts need the full pricing column group and price-history table;
 until available, their controls explain that price tracking is unavailable.
 
+## Price history charts
+
+Wishlist item details and row drawers chart all retained item observations, while their tables remain paginated.
+Per-video purchase details chart the complete change-only price history and extend the last step
+to the latest price check when that timestamp is available. Both charts use accessible,
+server-rendered SVG with keyboard and pointer/touch inspection. A single priced observation is
+shown as text; missing history and unpriced history have distinct messages. Subscription videos
+and title-and-quality items have no per-item series chart.
+
 ## API, exports, and saved views
 
 Authenticated list APIs are `/api/v1/<tab>/<view>` for wishlist `items`, `changes`, and `lists`,

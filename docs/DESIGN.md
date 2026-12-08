@@ -134,7 +134,7 @@ Related tasks that do **not** block anything here (the UI copes with the current
 | DB access | stdlib `sqlite3`, no ORM | Same as all three siblings. Reads only. A small whitelisting query builder (§3.4) is safer and simpler than SQLAlchemy for dynamic sort and filter on foreign schemas. |
 | Settings | **pydantic-settings** | Matches trakt. Reads real env vars first, then a `.env` file (§7). |
 | Auth | Starlette `SessionMiddleware` (signed cookie) and **argon2-cffi** | Single-user password login. See §8. |
-| Charts | Server-generated inline SVG (sparklines, price-history step chart) | No JS chart library, so CSP stays strict. |
+| Charts | Server-rendered accessible SVG price-history step charts; `web/svg.py` computes geometry and a Jinja partial draws it | No chart library or inline scripting; chart interaction uses the external application script and stays within the strict CSP. |
 | Packaging | **uv** with `pyproject.toml` and `uv.lock` | Matches trakt and the native-cron deployments of wishlist and trakt. |
 
 Considered and rejected:
@@ -586,10 +586,15 @@ configured lists.
 - Clicking a count drills into the Items view with that list pre-filtered.
 
 **(d) Item detail** (`/wishlists/item?platform=&list=&id=`).
-- Current state, all links, and an inline-SVG step chart of price and availability over the
-  retained observation window, with gaps where `present = 0`.
+- Current state, all links, and a price/availability chart from the complete retained observation
+  history (about 120 days), independent of the paginated table. The chart is a server-rendered,
+  accessible SVG step chart with gaps for missing, non-positive, or absent-item prices; unavailable
+  periods are shaded and a compare-at price is dashed. One priced observation is shown as text.
+  Chart dates and labels use `DISPLAY_TIMEZONE`; mixed currencies are identified in a note.
 - Below that: the item's events, and its observation table, paginated, sorted by time
-  descending, with time as the only sortable column.
+  descending, with time as the only sortable column. Money values use the shared money formatter.
+- The item row's History drawer loads the same chart and a paginated observation table through
+  the item detail route; its chart always uses the full retained history.
 
 ### 5.2 Trakt tab (`trakt-watchlist-monitor`)
 
@@ -832,8 +837,13 @@ The long-standing badge is not used on this tab. Age here means "how long ago it
 released or detected", not "how long it has been wanted".
 
 Row expansion is an HTMX-loaded detail row. It shows the description (escaped, with line
-breaks preserved) and the full tag list. For per-video rows with `price_history`, it also
-shows a small SVG price step chart and the change list.
+breaks preserved) and the full tag list. Per-video purchase rows with `price_history` also show
+an accessible SVG step chart based on the complete change-only history, followed by the paginated
+observation table. The chart extends its final step to `price_checked_at` when available.
+Subscription rows show no per-video chart. The title-and-quality source retains only a latest
+price by title and quality, so no observation-series chart is shown there. Charts share a
+scrollable 640-by-280 viewBox,
+keyboard navigation, and pointer/touch date-and-price inspection; tables remain the text alternative.
 
 #### 5.3.3 Sale and discount logic (per-video purchase rows only)
 

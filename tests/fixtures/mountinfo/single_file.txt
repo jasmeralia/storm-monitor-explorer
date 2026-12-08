@@ -1,0 +1,1 @@
+24 21 8:1 /data/wishlist.sqlite3 /app/data/wishlist.sqlite3 ro,relatime - ext4 /dev/sda1 ro

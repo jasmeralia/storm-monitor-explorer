@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Monitor Explorer</h1>
+  <p>Browse stored monitor data with read-only filters and shareable links.</p>
+  {% if sources.get('wishlists') %}<p><a class="button" href="{{ root_path }}/wishlists">Browse wishlists</a></p>{% endif %}
+  {% if sources.get('trakt') %}<p><a class="button" href="{{ root_path }}/trakt">Browse Trakt</a></p>{% endif %}
+  {% if sources.get('adult') and settings %}<p><a class="button" href="{{ root_path }}/{{ settings.adult_tab_slug }}">Browse {{ settings.adult_tab_label }}</a></p>{% endif %}
+  {% if not sources %}<p>No data sources are configured.</p>{% endif %}
+  <p><a href="{{ root_path }}/status">View source status</a></p>
+{% endblock %}

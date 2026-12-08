@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Wishlist items</h1>
+  <p class="lede">Current items, sorted by how long they have been on a list.</p>
+  {% if source_status.status == 'degraded' %}<p class="notice" role="status">{{ source_status.reason or 'Some optional wishlist features are unavailable.' }}{% if source_status.schema.missing_features %} Missing capabilities: {{ source_status.schema.missing_features.keys()|join(', ') }}.{% endif %}</p>{% endif %}
+  <div id="wishlist-results">
+    {% include "partials/wishlist_items.html" %}
+  </div>
+{% endblock %}

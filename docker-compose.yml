@@ -1,0 +1,22 @@
+services:
+  storm-monitor-explorer:
+    image: ghcr.io/<owner>/storm-monitor-explorer:latest
+    container_name: storm-monitor-explorer
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - /path/to/storm-monitor-explorer/.env:/app/.env:ro
+      - /path/to/wishlist-monitor/wishlist_state.sqlite3:/data/wishlists.sqlite3:ro
+      - /path/to/trakt-monitor/data/prices.db:/data/trakt.db:ro
+      # The adult DB directory must be dedicated and directory-mounted for WAL sidecars.
+      - /path/to/adult-monitor/data/db:/data/adult:ro
+      - /path/to/wishlist-monitor/config.json:/data/wishlist-config.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"

@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - name: Install system linters
+        run: |
+          wget -q -O /usr/local/bin/hadolint \
+            "https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64"
+          echo "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010  /usr/local/bin/hadolint" | sha256sum --check --strict
+          chmod +x /usr/local/bin/hadolint
+          sudo apt-get install -y shellcheck
+      - name: Install dependencies
+        run: make venv
+      - run: make lint
+      - run: make coverage
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          files: coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+
+  docker-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          python-version: "3.13"
+      - run: make venv
+      - run: make fixtures
+      - run: chmod 0644 dev-data/wishlists.sqlite3
+      - run: docker build -t storm-monitor-explorer:smoke .
+      - name: Start image against synthetic fixture
+        env:
+          SMOKE_PASSWORD: ${{ runner.temp }}-synthetic-password
+        run: |
+          SMOKE_HASH=$(uv run python -c 'from argon2 import PasswordHasher; import os; print(PasswordHasher().hash(os.environ["SMOKE_PASSWORD"]))')
+          docker run -d --name explorer-smoke -p 8080:8080 \
+            -e WISHLIST_DB_PATH=/data/wishlists.sqlite3 \
+            -e AUTH_PASSWORD_HASH="$SMOKE_HASH" \
+            -e COOKIE_SECURE=false \
+            -e SESSION_SECRET='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
+            -v "$PWD/dev-data/wishlists.sqlite3:/data/wishlists.sqlite3:ro" \
+            storm-monitor-explorer:smoke
+      - name: Probe sign-in, readiness, and fixture data
+        env:
+          SMOKE_PASSWORD: ${{ runner.temp }}-synthetic-password
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null; then break; fi
+            sleep 2
+          done
+          uv run python scripts/docker_smoke.py || { docker logs explorer-smoke; exit 1; }
+      - run: docker rm -f explorer-smoke
+      - run: docker compose -f docker-compose.yml config -q
+
+  tag-and-publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [lint-and-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Calculate and create next patch tag
+        id: release
+        shell: bash
+        run: |
+          git fetch --tags
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | head -n 1)
+          if [ -z "$latest" ]; then next="v0.1.0"; else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            next="v${major}.${minor}.$((patch + 1))"
+          fi
+          while git ls-remote --exit-code --tags origin "refs/tags/$next" >/dev/null 2>&1; do
+            IFS=. read -r major minor patch <<< "${next#v}"
+            next="v${major}.${minor}.$((patch + 1))"
+          done
+          git tag "$next"
+          git push origin "$next"
+          echo "version=${next#v}" >> "$GITHUB_OUTPUT"
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/storm-monitor-explorer:latest
+            ghcr.io/${{ github.repository_owner }}/storm-monitor-explorer:${{ steps.release.outputs.version }}
+          build-args: |
+            REPO_RELEASE_VERSION=${{ steps.release.outputs.version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}

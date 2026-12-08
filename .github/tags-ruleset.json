@@ -1,0 +1,16 @@
+{
+  "name": "immutable release tags",
+  "target": "tag",
+  "source": "<owner>/storm-monitor-explorer",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/tags/v*"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {"type": "update"},
+    {"type": "deletion"}
+  ]
+}

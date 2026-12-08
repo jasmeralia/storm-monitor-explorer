@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
+  <title>{{ title }} · Storm Monitor Explorer</title>
+  <link rel="stylesheet" href="{{ root_path }}/static/css/app.css">
+  <script src="{{ root_path }}/static/js/htmx.min.js" defer></script>
+  <script src="{{ root_path }}/static/js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="{{ root_path }}/">Storm Monitor Explorer</a>
+    {% include "partials/navigation.html" %}
+    {% if settings.auth_mode == 'password' %}
+    <form class="logout-form" method="post" action="{{ root_path }}/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Read-only · {{ settings.app_version or 'development' }}</footer>
+</body>
+</html>

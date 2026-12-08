@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dev-data/
+dist/
+build/
+*.egg-info/
+
+# Local review notes: working documents, not part of the public repo
+docs/sol-62-review.md

@@ -1,0 +1,11 @@
+<nav aria-label="Sources">
+  {% set current = request.url.path.rstrip("/") or "/" %}
+  {% if sources.get('wishlists') %}
+    <a href="{{ root_path }}/wishlists" {% if current == '/wishlists' %}aria-current="page"{% endif %}>Wishlists</a>
+    {% if 'events' in sources['wishlists'].status().capabilities %}<a href="{{ root_path }}/wishlists/changes" {% if current == '/wishlists/changes' %}aria-current="page"{% endif %}>Changes</a>{% endif %}
+    <a href="{{ root_path }}/wishlists/lists" {% if current == '/wishlists/lists' %}aria-current="page"{% endif %}>Lists</a>
+  {% endif %}
+  {% if sources.get('trakt') %}<a href="{{ root_path }}/trakt" {% if current == '/trakt' %}aria-current="page"{% endif %}>Trakt</a>{% endif %}
+  {% if sources.get('adult') and settings %}<a href="{{ root_path }}/{{ settings.adult_tab_slug }}" {% if current == '/' + settings.adult_tab_slug %}aria-current="page"{% endif %}>{{ settings.adult_tab_label }}</a>{% endif %}
+  <a href="{{ root_path }}/status" {% if current == '/status' %}aria-current="page"{% endif %}>Status</a>
+</nav>

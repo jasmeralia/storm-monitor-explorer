@@ -1,0 +1,2 @@
+24 21 8:1 /data /app/data ro,relatime - ext4 /dev/sda1 ro
+25 24 8:1 /data/adult /app/data/adult ro,relatime - ext4 /dev/sda1 ro

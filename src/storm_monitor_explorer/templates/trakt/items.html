@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Trakt watchlist</h1>
+{% if presets %}<nav class="presets" aria-label="Saved view presets">{% for preset in presets %}<a class="button" href="{{ preset.url }}">{{ preset.name }}</a>{% endfor %}</nav>{% endif %}
+{% for message in notices %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+{% if retry_url %}<div class="notice" role="status" hx-get="{{ retry_url }}" hx-trigger="every 2s" hx-target="body">Source busy; checking again shortly.</div>{% endif %}
+<form class="filters" method="get">
+  <label>Search <input name="q" value="{{ filter_state.q }}"></label>
+  <label>Type <select name="type"><option value="">Any</option>{% for value in ('movie','show') %}<option value="{{ value }}" {% if value in filter_state.type %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></label>
+  <label>Quality <select name="quality" multiple>{% for value in ('UHD','HD','SD') %}<option value="{{ value }}" {% if value in filter_state.quality %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  <label>Discount at least <select name="discount_min"><option value="" {% if filter_state.discount_min is none %}selected{% endif %}>All</option><option value="0" {% if filter_state.discount_min == 0 %}selected{% endif %}>Any discount</option>{% for value in range(5, 95, 5) %}<option value="{{ value }}" {% if filter_state.discount_min == value %}selected{% endif %}>{{ value }}% or more</option>{% endfor %}</select></label>
+  <label>Price below $ <input name="price_below" inputmode="decimal" value="{{ filter_state.price_below }}"></label>
+  <label>Status <select name="status">{% for value,label in [('current','Current'),('collected','Collected'),('removed','Removed'),('all','All')] %}<option value="{{ value }}" {% if filter_state.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Buyable <select name="buyable">{% for value,label in [('any','Any'),('yes','Yes'),('no','No')] %}<option value="{{ value }}" {% if filter_state.buyable == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Monitor sale <select name="monitor_sale">{% for value,label in [('any','Any'),('yes','Yes'),('no','No')] %}<option value="{{ value }}" {% if filter_state.monitor_sale == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Age at least <select name="age_min"><option value="">Any</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if filter_state.age_min == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+  <label>Age at most <select name="age_max"><option value="">Any</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if filter_state.age_max == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+  <label>Year from <input type="number" name="year_min" inputmode="numeric" pattern="[0-9]{4}" min="1000" max="9999" value="{{ filter_state.year_min or '' }}"></label>
+  <label>Year through <input type="number" name="year_max" inputmode="numeric" pattern="[0-9]{4}" min="1000" max="9999" value="{{ filter_state.year_max or '' }}"></label>
+  <label>Alerted within (days) <input type="number" name="alerted_within" min="0" max="3650" value="{{ filter_state.alerted_within or '' }}"></label>
+  <details><summary>More filters</summary><label>Price at least $ <input name="price_min" inputmode="decimal" value="{{ filter_state.price_min }}"></label>
+  <label class="check-label"><input type="checkbox" name="show_superseded" value="1" {% if filter_state.show_superseded %}checked{% endif %}> Show superseded offers</label></details>
+  <button>Apply filters</button>
+</form>
+<div class="table-wrap"><table><caption>{{ total }} titles</caption><thead><tr>
+{% if settings.show_thumbnails %}<th scope="col">Poster</th>{% endif %}
+{% for key,label in [('title','Title'),('year','Year'),('type','Type'),('quality','Quality'),('price','Price'),('reference','Pre-drop price'),('discount','Discount %'),('monitor_sale','Monitor sale'),('age','On watchlist for'),('last_seen','Last observed'),('last_alert','Last alert')] %}<th scope="col" aria-sort="{% if sort_key == key %}{{ 'ascending' if sort_direction == 'asc' else 'descending' }}{% else %}none{% endif %}"><a href="{{ sort_urls[key] }}">{{ label }}</a></th>{% endfor %}<th scope="col">Status</th></tr></thead><tbody>
+{% for row in rows %}<tr>
+{% if settings.show_thumbnails %}<td>{% if row.image_url_safe %}<img class="thumbnail" src="{{ row.image_url_safe }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}</td>{% endif %}
+<th scope="row">{% if row.trakt_url_safe %}<a href="{{ row.trakt_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.justwatch_url_safe %} <a href="{{ row.justwatch_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">JustWatch</a>{% endif %}{% if row.superseded %}<span class="badge">Superseded</span>{% endif %}</th>
+<td>{{ row.year or '—' }}</td><td>{{ row.media_type }}</td><td>{{ row.quality or '—' }}</td><td>{% if row.price is not none %}{{ row.currency }} {{ '%.2f'|format(row.price) }}{% else %}—{% endif %}</td><td>{{ '%.2f'|format(row.reference_price) if row.reference_price else '—' }}</td><td>{{ '%.0f'|format(row.discount_pct) ~ '%' if row.discount_pct is not none else '—' }}</td><td>{{ 'Yes' if row.monitor_sale else 'No' }}</td><td>{{ row.age_days }} days{% if row.long_standing %} <span class="badge" title="On the watchlist for at least {{ settings.long_standing_days }} days">Long-standing</span>{% endif %}</td><td>{% if row.observed_at %}<time datetime="{{ row.observed_at }}">{{ row.observed_at|local_dt }}</time>{% else %}—{% endif %}</td><td>{% if row.last_alert_at %}<time datetime="{{ row.last_alert_at }}">{{ row.last_alert_at|local_dt }}</time>{% else %}—{% endif %}</td><td>{% if row.stale %}<span class="badge badge-stale">Stale</span>{% endif %}{{ row.status_label }}</td></tr>{% else %}<tr><td colspan="{{ 13 if settings.show_thumbnails else 12 }}">No titles match these filters.</td></tr>{% endfor %}
+</tbody></table></div><nav aria-label="Trakt pages">{% if previous_url %}<a href="{{ previous_url }}">Previous</a>{% endif %} <span>Page {{ page }} of {{ ((total - 1) // per_page) + 1 if total else 1 }}</span> {% if next_url %}<a href="{{ next_url }}">Next</a>{% endif %}</nav><p><a href="{{ root_path }}/trakt/alerts">View alerts</a></p>
+{% endblock %}

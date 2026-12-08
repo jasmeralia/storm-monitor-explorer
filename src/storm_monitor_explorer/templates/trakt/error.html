@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Trakt watchlist</h1>
+  <section class="error-panel" role="alert">
+    <h2>Source {{ status }}</h2>
+    <p>{{ reason }}</p>
+    {% if retry_url %}<div hx-get="{{ retry_url }}" hx-trigger="every 2s" hx-target="body"><a href="{{ retry_url }}">Retry</a></div>{% endif %}
+  </section>
+{% endblock %}

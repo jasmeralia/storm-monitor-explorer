@@ -1,0 +1,9 @@
+<div class="adult-detail-content">
+  <p class="preserve-lines">{{ item.description or 'No description stored.' }}</p>
+  {% for notice in notices %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}
+  {% if prices_truncated %}<p role="status">Showing {{ prices|length }} of {{ total_prices }} observations.</p>{% endif %}
+  {% if item.tag_values %}<p>Tags: {% for tag in item.tag_values %}<span class="tag">{{ tag }}</span> {% endfor %}</p>{% endif %}
+  {% if item.last_scanned_at %}<p>Last scanned: <time datetime="{{ item.last_scanned_at }}">{{ item.last_scanned_at|local_dt }}</time></p>{% endif %}
+  <h3>Price history</h3>{% if prices and has_chart_prices %}{{ chart|safe }}{% else %}<p>No price history available.</p>{% endif %}{% if prices %}<table><caption>Retained price observations</caption><thead><tr><th scope="col">Time</th><th scope="col">Price cents</th><th scope="col">List price cents</th></tr></thead><tbody>{% for row in prices %}<tr><td><time datetime="{{ row.observed_at }}">{{ row.observed_at|local_dt }}</time></td><td>{{ row.price_cents if row.price_cents is not none else '—' }}</td><td>{{ row.list_price_cents if row.list_price_cents is not none else '—' }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if page_count > 1 %}<nav aria-label="Observation pages"><span>Page {{ page }} of {{ page_count }}</span>{% if page > 1 %}<a href="{{ page_links.previous }}">Previous</a>{% endif %}{% if page < page_count %}<a href="{{ page_links.next }}">Next</a>{% endif %}</nav>{% endif %}
+</div>

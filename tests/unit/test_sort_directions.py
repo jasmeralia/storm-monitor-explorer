@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_trakt_db, build_wishlist_db
+from tests.unit.html_helpers import has_sort_header
 
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
@@ -116,10 +117,7 @@ def test_sort_header_round_trips_directions_and_aria_sort(
     assert _direction(first_url, tab) == natural
     first_page = client.get(first_url)
     first_aria = "ascending" if natural == "asc" else "descending"
-    assert re.search(
-        rf'<th[^>]*aria-sort="{first_aria}"[^>]*>\s*<a[^>]*>{re.escape(LABELS[tab][key])}',
-        first_page.text,
-    )
+    assert has_sort_header(first_page.text, LABELS[tab][key], first_aria)
 
     second_url = _sort_link(first_page.text, tab, key)
     assert second_url != first_url
@@ -127,7 +125,4 @@ def test_sort_header_round_trips_directions_and_aria_sort(
     assert _direction(second_url, tab) == opposite
     second_page = client.get(second_url)
     second_aria = "ascending" if opposite == "asc" else "descending"
-    assert re.search(
-        rf'<th[^>]*aria-sort="{second_aria}"[^>]*>\s*<a[^>]*>{re.escape(LABELS[tab][key])}',
-        second_page.text,
-    )
+    assert has_sort_header(second_page.text, LABELS[tab][key], second_aria)

@@ -567,6 +567,24 @@ The default sort is `age desc`, so the longest-unpurchased items come first. Wit
 `discount_min` set, it becomes `discount desc`. The exact `original_first_seen` timestamp
 is shown in the "On list for" tooltip, so there is no separate "First seen" column.
 
+The Items view uses a compact, wrapping toolbar in a bordered panel. Search, URL/ID search,
+platform, owner, wishlist, availability, discount, and price-below controls are visible. Facet
+controls use checkbox dropdowns while retaining their existing query parameter names. Less-used
+filters are grouped under a disclosure that reports how many of those filters are active. Search
+submits explicitly; changing a control does not submit the form. Text size is adjustable and saved
+in browser storage. The result count, saved-view chips, row legend, notices, stale summary, and
+current-query CSV/JSON links follow the toolbar.
+
+Wishlist result rows are 25px tall on pointer devices, with 2px vertical and 7px horizontal cell
+padding. The header stays pinned while results scroll inside their own panel. Sale rows use the
+accent-soft background; stale rows are muted and retain the `badge badge-stale` marker. Wishlist
+names use a deterministic 24-color class based on the resolved name, and platform badges derive
+their short label from the platform value. At 1100px the Format, Reference, and extra legend fields
+hide; at 820px Last seen and the legend hide and titles shorten; at 620px each result uses a compact
+two-line layout. Coarse-pointer controls are 32px tall, rows are 31px tall, and icon buttons are at
+least 30×26px. Each row's details link keeps a normal item-page link and loads the existing facts,
+history, and price chart fragment into a full-width row when HTMX is available.
+
 **(b) Changes** (`/wishlists/changes`). The `events` feed, shown only with the `events`
 capability.
 - Filters: `type` (multi), `platform`, `list`, `q` (on the event's `name`), date range on

@@ -1,0 +1,69 @@
+{% macro wishlist_toolbar(root_path, state, results, settings, sort_urls) %}
+{% set more = namespace(active=0) %}
+{% if state.price_min %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.price_known != 'any' %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.formats %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.sale_basis %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.age_min is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.age_max is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.long_standing %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.freshness != 'all' %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.added_after %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.added_before %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.seen_after %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.changed_within is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.per_page != settings.default_page_size %}{% set more.active = more.active + 1 %}{% endif %}
+<form class="toolbar" method="get" action="{{ root_path }}/wishlists"
+      hx-get="{{ root_path }}/wishlists" hx-target="#wishlist-results" hx-push-url="true">
+  <input type="hidden" name="sort" value="{{ state.sort }}">
+  <input type="hidden" name="dir" value="{{ state.direction }}">
+  <div class="toolbar-visible">
+    <label class="toolbar-search">Search
+      <input type="search" name="q" value="{{ state.q }}" placeholder="Item name">
+    </label>
+    <label class="check-label"><input type="checkbox" name="q_in" value="url" {% if state.q_in_url %}checked{% endif %}> URLs / IDs</label>
+    <details class="dd"><summary>Platform{% if state.platform %} ({{ state.platform|length }}){% endif %}</summary><div class="dd-menu" aria-label="Platform filters">
+      {% for platform in results.platforms %}<label class="dd-option"><input type="checkbox" name="platform" value="{{ platform }}" {% if platform in state.platform %}checked{% endif %}> {{ platform }}</label>{% endfor %}
+    </div></details>
+    <label class="toolbar-owner">Owner
+      <select name="owner"><option value="">All</option>{% for owner in results.owners %}<option value="{{ owner }}" {% if owner == state.owner %}selected{% endif %}>{{ owner }}</option>{% endfor %}</select>
+    </label>
+    <details class="dd"><summary>Wishlist{% if state.lists %} ({{ state.lists|length }}){% endif %}</summary><div class="dd-menu" aria-label="Wishlist filters">
+      {% for platform, identifier, name in results.lists %}<label class="dd-option"><input type="checkbox" name="list" value="{{ identifier }}" {% if identifier in state.lists %}checked{% endif %}> {{ platform }} · {{ name }}</label>{% endfor %}
+    </div></details>
+    <label>Available
+      <select name="available"><option value="any" {% if state.available == 'any' %}selected{% endif %}>Any</option><option value="yes" {% if state.available == 'yes' %}selected{% endif %}>Yes</option><option value="no" {% if state.available == 'no' %}selected{% endif %}>No</option></select>
+    </label>
+    <label>Discount
+      <select name="discount_min"><option value="" {% if state.discount_min is none %}selected{% endif %}>Any</option><option value="0" {% if state.discount_min == 0 %}selected{% endif %}>On sale</option>{% for value in (5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90) %}<option value="{{ value }}" {% if state.discount_min == value %}selected{% endif %}>{{ value }}%+</option>{% endfor %}</select>
+    </label>
+    <label>Price below
+      <span class="input-prefix"><span>$</span><input name="price_below" inputmode="decimal" value="{{ state.price_below }}"></span>
+    </label>
+  </div>
+  <details class="toolbar-more">
+    <summary>More ({{ more.active }} active)</summary>
+    <div class="more-grid">
+      <label>Price at least <span class="input-prefix"><span>$</span><input name="price_min" inputmode="decimal" value="{{ state.price_min }}"></span></label>
+      <label>Price known<select name="price_known"><option value="any" {% if state.price_known == 'any' %}selected{% endif %}>Any</option><option value="known" {% if state.price_known == 'known' %}selected{% endif %}>Known</option><option value="unknown" {% if state.price_known == 'unknown' %}selected{% endif %}>Unknown</option></select></label>
+      {% if state.discount_min is not none %}<details class="dd"><summary>Sale basis{% if state.sale_basis %} ({{ state.sale_basis|length }}){% endif %}</summary><div class="dd-menu" aria-label="Sale basis filters">{% for value, label in [('list_price','List price'),('price_drop','Price drop'),('last_change','Last change')] %}<label class="dd-option"><input type="checkbox" name="sale_basis" value="{{ value }}" {% if value in state.sale_basis %}checked{% endif %}> {{ label }}</label>{% endfor %}</div></details>{% endif %}
+      {% if results.formats %}<details class="dd"><summary>Format / size{% if state.formats %} ({{ state.formats|length }}){% endif %}</summary><div class="dd-menu" aria-label="Format filters">{% for value in results.formats %}<label class="dd-option"><input type="checkbox" name="format" value="{{ value }}" {% if value in state.formats %}checked{% endif %}> {{ value }}</label>{% endfor %}</div></details>{% endif %}
+      <label>On list at least<select name="age_min"><option value="">Any age</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if state.age_min == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+      <label>On list at most<select name="age_max"><option value="">Any age</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if state.age_max == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+      <label class="check-label"><input type="checkbox" name="long_standing" value="1" {% if state.long_standing %}checked{% endif %}> Long-standing</label>
+      <label>Freshness<select name="freshness"><option value="all" {% if state.freshness == 'all' %}selected{% endif %}>All lists</option><option value="fresh" {% if state.freshness == 'fresh' %}selected{% endif %}>Fresh</option><option value="stale" {% if state.freshness == 'stale' %}selected{% endif %}>Stale</option></select></label>
+      <label>Added after<input type="date" name="added_after" value="{{ state.added_after }}"></label>
+      <label>Added before<input type="date" name="added_before" value="{{ state.added_before }}"></label>
+      <label>Seen after<input type="date" name="seen_after" value="{{ state.seen_after }}"></label>
+      <label>Changed within days<input type="number" min="1" max="3650" name="changed_within" value="{{ state.changed_within or '' }}"></label>
+      <label>Rows per page<select name="per_page">{% for value in (25,50,100,250) if value <= settings.max_page_size %}<option value="{{ value }}" {% if state.per_page == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+    </div>
+  </details>
+  <div class="toolbar-actions">
+    <label class="text-size">Text size <input type="range" min="11" max="16" value="13" data-row-font-size aria-label="Text size"></label>
+    <button class="primary" type="submit">Search</button>
+    <a class="button button-secondary" href="{{ root_path }}/wishlists">Clear</a>
+    <button class="button-secondary" type="button" data-copy-link aria-label="Copy link">Copy link</button>
+  </div>
+</form>
+{% endmacro %}

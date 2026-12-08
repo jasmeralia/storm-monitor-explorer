@@ -1,14 +1,18 @@
 """H1 Trakt behavior pinned to DESIGN.md §5.2.3."""
 
 import json
-import re
 import sqlite3
 
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_trakt_db
+from tests.unit.html_helpers import has_sort_header, table_headers
 from tests.unit.test_trakt_views import make_settings
 
 from storm_monitor_explorer.app import create_app
+
+
+def _assert_sort_header(html: str, label: str, aria_sort: str) -> None:
+    assert has_sort_header(html, label, aria_sort)
 
 
 def test_watchlist_filter_controls_preserve_url_values_and_notice_invalid_values(tmp_path) -> None:
@@ -147,7 +151,7 @@ def test_watchlist_sort_headers_have_design_directions_and_aria_state(tmp_path) 
     database = build_trakt_db(tmp_path / "trakt.db")
     client = TestClient(create_app(make_settings("", str(database))))
     default = client.get("/trakt")
-    assert 'aria-sort="descending"><a href="/trakt?dir=asc">On watchlist for</a>' in default.text
+    _assert_sort_header(default.text, "On watchlist for", "descending")
     for key, label in (
         ("title", "Title"),
         ("year", "Year"),
@@ -166,19 +170,21 @@ def test_watchlist_sort_headers_have_design_directions_and_aria_state(tmp_path) 
             if key != "age":
                 assert f"sort={key}" in response.text
             aria_sort = "ascending" if selected_direction == "asc" else "descending"
-            assert re.search(
-                rf'<th scope="col" aria-sort="{aria_sort}">'
-                rf'<a href="[^"]+">{re.escape(label)}</a></th>',
-                response.text,
-            )
-    assert '<th scope="col">Poster</th>' in default.text
-    sorted_desc = client.get("/trakt?sort=title&dir=desc")
-    assert 'aria-sort="descending"><a href=' in sorted_desc.text
-    discounted = client.get("/trakt?discount_min=20")
-    assert re.search(
-        r'<th scope="col" aria-sort="descending"><a href="[^"]+">Discount %</a></th>',
-        discounted.text,
+            _assert_sort_header(response.text, label, aria_sort)
+    assert any(
+        attrs.get("scope") == "col"
+        and attrs.get("aria-sort") is None
+        and text == "Poster"
+        and href is None
+        for attrs, text, href in table_headers(default.text)
     )
+    sorted_desc = client.get("/trakt?sort=title&dir=desc")
+    assert any(
+        attrs.get("scope") == "col" and attrs.get("aria-sort") == "descending" and href is not None
+        for attrs, _, href in table_headers(sorted_desc.text)
+    )
+    discounted = client.get("/trakt?discount_min=20")
+    _assert_sort_header(discounted.text, "Discount %", "descending")
     assert "sort=monitor_sale" in default.text and "dir=desc" in default.text
     assert "sort=last_alert" in default.text and "dir=desc" in default.text
 
@@ -292,10 +298,7 @@ def test_alert_sort_columns_have_correct_aria_and_defaults(tmp_path) -> None:
     database = build_trakt_db(tmp_path / "trakt.db")
     client = TestClient(create_app(make_settings("", str(database))))
     default = client.get("/trakt/alerts")
-    assert re.search(
-        r'<th scope="col" aria-sort="descending"><a href="[^"]+">Time</a></th>',
-        default.text,
-    )
+    _assert_sort_header(default.text, "Time", "descending")
     assert "sort=title&amp;dir=asc" in default.text
     assert "sort=original_price&amp;dir=desc" in default.text
     for key, label in (
@@ -310,11 +313,7 @@ def test_alert_sort_columns_have_correct_aria_and_defaults(tmp_path) -> None:
         for selected_direction in ("asc", "desc"):
             response = client.get(f"/trakt/alerts?sort={key}&dir={selected_direction}")
             aria_sort = "ascending" if selected_direction == "asc" else "descending"
-            assert re.search(
-                rf'<th scope="col" aria-sort="{aria_sort}">'
-                rf'<a href="[^"]+">{re.escape(label)}</a></th>',
-                response.text,
-            )
+            _assert_sort_header(response.text, label, aria_sort)
 
 
 def test_alert_invalid_filter_values_are_noticed_in_html_and_api(tmp_path) -> None:

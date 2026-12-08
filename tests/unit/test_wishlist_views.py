@@ -7,6 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_trakt_db, build_wishlist_db
+from tests.unit.html_helpers import table_headers
 
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
@@ -300,8 +301,99 @@ def test_wishlist_items_route_supports_cli_search_sort_paging_and_stale_rows(tmp
     assert "https://example.test/item/0001" in response.text
     assert "On list for" in response.text
     assert "stale" in client.get("/wishlists").text.lower()
-    assert 'aria-sort="descending"' in client.get("/wishlists").text
+    assert any(
+        attrs.get("scope") == "col" and attrs.get("aria-sort") == "descending"
+        for attrs, _, _ in table_headers(client.get("/wishlists").text)
+    )
     assert 'name="page"' in response.text or "Page 1" in response.text
+
+
+def test_wishlist_toolbar_separates_visible_and_more_filters(tmp_path) -> None:
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    response = TestClient(create_app(settings_for(str(database)))).get(
+        "/wishlists?platform=example_store&format=Paperback"
+    )
+    html = response.text
+    assert 'class="toolbar-visible"' in html
+    assert 'class="toolbar-more"' in html
+    assert "More (" in html
+    assert "More (1 active)" in html
+    for name in ("platform", "list", "format"):
+        assert f'type="checkbox" name="{name}"' in html
+    for name in ("q", "q_in", "owner", "available", "discount_min", "price_below"):
+        assert f'name="{name}"' in html
+    more_position = html.index('class="toolbar-more"')
+    for name in (
+        "q",
+        "q_in",
+        "platform",
+        "list",
+        "owner",
+        "available",
+        "discount_min",
+        "price_below",
+    ):
+        assert html.index(f'name="{name}"') < more_position
+    for name in (
+        "price_min",
+        "price_known",
+        "format",
+        "age_min",
+        "freshness",
+        "added_after",
+        "seen_after",
+        "changed_within",
+        "per_page",
+    ):
+        assert html.index(f'name="{name}"') > more_position
+    assert 'name="platform" multiple' not in html
+    assert 'name="list" multiple' not in html
+    assert 'name="format" multiple' not in html
+    assert 'aria-label="Text size"' in html
+    assert 'type="submit">Search</button>' in html
+    assert 'data-copy-link aria-label="Copy link"' in html
+
+
+def test_wishlist_query_string_round_trip_keeps_filter_results_and_checks(tmp_path) -> None:
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    client = TestClient(create_app(settings_for(str(database))))
+    query = (
+        "q=Item+0001&q_in=url&platform=example_store&list=LIST0001&available=yes&"
+        "discount_min=0&price_below=20&price_min=10&price_known=known&format=Paperback&"
+        "age_min=30&freshness=all&per_page=25"
+    )
+    response = client.get(f"/wishlists?{query}")
+    payload = client.get(f"/api/v1/wishlists/items?{query}").json()
+    assert response.status_code == 200
+    assert payload["total"] == 1
+    assert [item["item_id"] for item in payload["items"]] == ["ITEM0001"]
+    assert 'type="checkbox" name="platform" value="example_store" checked' in response.text
+    assert 'type="checkbox" name="list" value="LIST0001" checked' in response.text
+    assert 'type="checkbox" name="format" value="Paperback" checked' in response.text
+    for name in ("price_below", "price_min", "price_known", "age_min", "per_page"):
+        assert f'name="{name}"' in response.text
+    assert 'href="/wishlists/items.csv?' in response.text
+    assert 'href="/wishlists/items.json?' in response.text
+    assert "q=Item+0001" in response.text
+
+
+def test_wishlist_hue_filter_is_deterministic_and_bounded_for_every_input(tmp_path) -> None:
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    app = create_app(settings_for(str(database)))
+    hue_filter = app.state.templates.env.filters["wishlist_hue"]
+    for value in ("", "Sample List", "another list", "日本語", "a" * 256):
+        result = hue_filter(value)
+        assert result == hue_filter(value)
+        assert result.startswith("hue-")
+        assert result[4:].isdigit()
+        assert 0 <= int(result[4:]) < 24
+
+
+def test_wishlist_stale_row_keeps_stale_badge_class(tmp_path) -> None:
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    response = TestClient(create_app(settings_for(str(database)))).get("/wishlists")
+    assert response.status_code == 200
+    assert '<span class="badge badge-stale">Stale</span>' in response.text
 
 
 def test_wishlist_route_rejects_unconfigured_source_and_keeps_other_tabs(tmp_path) -> None:
@@ -513,11 +605,18 @@ def test_wishlist_item_row_drawer_loads_full_price_chart(tmp_path) -> None:
         headers={"HX-Request": "true"},
     )
 
-    assert 'hx-trigger="toggle once"' in listing.text
+    assert 'aria-label="Open details for Item 0001"' in listing.text
+    assert (
+        'hx-get="/wishlists/item?platform=example_store&amp;list=LIST0001&amp;id=ITEM0001"'
+        in listing.text
+    )
+    assert 'hx-target="#wishlist-detail-' in listing.text
+    assert 'hx-swap="innerHTML"' in listing.text
     assert drawer.status_code == 200
     assert '<main id="main-content">' not in drawer.text
     assert 'viewBox="0 0 640 280"' in drawer.text
     assert "Retained item observations" in drawer.text
+    assert "Item ID" in drawer.text and "Price and availability history" in drawer.text
 
 
 def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_path) -> None:
@@ -1509,7 +1608,10 @@ def test_changes_from_to_columns_sort_both_ways_and_removed_history_link(tmp_pat
             response = client.get(f"/wishlists/changes?sort={key}&dir={direction}")
             assert response.status_code == 200
             aria = "ascending" if direction == "asc" else "descending"
-            assert f'aria-sort="{aria}"><a href=' in response.text
+            assert any(
+                attrs.get("scope") == "col" and attrs.get("aria-sort") == aria and href is not None
+                for attrs, _, href in table_headers(response.text)
+            )
             assert f"sort={key}" in response.text
     removed = client.get("/wishlists/changes?type=removed")
     assert "/wishlists/item?platform=example_store" in removed.text

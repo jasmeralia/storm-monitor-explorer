@@ -25,11 +25,13 @@ class _BodyRows(HTMLParser):
         self._in_cell = False
         self._cell: list[str] = []
         self._row: list[str] = []
+        self._skip_row = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "tbody":
             self._in_body = True
         elif tag == "tr" and self._in_body:
+            self._skip_row = "wishlist-detail-row" in dict(attrs).get("class", "")
             self._in_row = True
             self._row = []
         elif tag in {"td", "th"} and self._in_row:
@@ -41,7 +43,7 @@ class _BodyRows(HTMLParser):
             self._row.append(" ".join("".join(self._cell).split()))
             self._in_cell = False
         elif tag == "tr" and self._in_row:
-            if not (len(self._row) == 1 and self._row[0].startswith("No ")):
+            if not self._skip_row and not (len(self._row) == 1 and self._row[0].startswith("No ")):
                 self.rows.append(self._row)
             self._in_row = False
         elif tag == "tbody":

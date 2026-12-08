@@ -62,6 +62,14 @@ class SourceStatusError(Exception):
         self.reason = reason
 
 
+def _wishlist_hue(value: object) -> str:
+    """Map a wishlist name to one of 24 stable palette classes."""
+    hashed = 5381
+    for character in str(value):
+        hashed = (((hashed << 5) + hashed) ^ ord(character)) & 0xFFFFFFFF
+    return f"hue-{hashed % 24}"
+
+
 def require_usable_source(request: Request) -> None:
     """Gate source-backed routes centrally before they query a missing or bad DB."""
     path = request.scope.get("path", request.url.path)
@@ -123,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.filters["local_dt"] = lambda value: _local_datetime(
         value, app_settings.display_timezone
     )
+    templates.env.filters["wishlist_hue"] = _wishlist_hue
     app.state.templates = templates
     app.state.wishlist_resolver = WishlistNameResolver(
         overrides=app_settings.wishlist_name_overrides,

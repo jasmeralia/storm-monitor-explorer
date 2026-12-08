@@ -24,7 +24,7 @@ dev = [
   "pytest-cov==7.1.0",
   "pytest-watcher==0.6.3",
   "ruff==0.17.6",
-  "types-PyYAML==6.0.12.20250402",
+  "types-PyYAML==6.0.12.20261206",
 ]
 screenshots = [
   "playwright==1.65.3",

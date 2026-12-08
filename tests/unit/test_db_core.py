@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import stat
 import subprocess
 import sys
 import threading
@@ -436,14 +437,15 @@ def test_wal_clean_close_uses_immutable_fallback_only_for_directory_mount(tmp_pa
         writer.close()
     assert mounts.wal_header(db_path) is True
     assert not Path(f"{db_path}-wal").exists()
-    os.chmod(tmp_path, 0o555)
+    original_dir_mode = stat.S_IMODE(tmp_path.stat().st_mode)
+    os.chmod(tmp_path, 0o500)
     reader = connection.ReadOnlyDatabase(db_path)
     try:
         result, degraded = reader.run_read(
             lambda db: db.execute("SELECT value FROM records").fetchone()[0]
         )
     finally:
-        os.chmod(tmp_path, 0o755)
+        os.chmod(tmp_path, original_dir_mode)
     assert (result, degraded) == ("first", True)
     assert reader.last_degraded_reason == "writer offline (immutable read)"
 
@@ -467,6 +469,7 @@ def test_wal_live_writer_is_visible_through_readonly_directory(tmp_path) -> None
     control_dir = tmp_path / "control"
     database_dir.mkdir()
     control_dir.mkdir()
+    original_database_mode = stat.S_IMODE(database_dir.stat().st_mode)
     db_path = database_dir / "source.db"
     ready = control_dir / "ready"
     go = control_dir / "go"
@@ -500,7 +503,7 @@ def test_wal_live_writer_is_visible_through_readonly_directory(tmp_path) -> None
         while not ready.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert ready.exists()
-        os.chmod(database_dir, 0o555)
+        os.chmod(database_dir, 0o500)
         go.touch()
         deadline = time.monotonic() + 10
         while not committed.exists() and time.monotonic() < deadline:
@@ -511,7 +514,7 @@ def test_wal_live_writer_is_visible_through_readonly_directory(tmp_path) -> None
         )
         assert (result, degraded) == (2, False)
     finally:
-        os.chmod(database_dir, 0o755)
+        os.chmod(database_dir, original_database_mode)
         release.touch()
         process.wait(timeout=10)
 
@@ -537,18 +540,21 @@ def test_visible_hot_rollback_journal_fails_safely_readonly(tmp_path) -> None:
     subprocess.run([sys.executable, "-c", script, str(db_path)], check=True)
     journal_path = Path(f"{db_path}-journal")
     assert journal_path.exists()
-    os.chmod(tmp_path, 0o555)
-    os.chmod(db_path, 0o444)
-    os.chmod(journal_path, 0o444)
+    original_dir_mode = stat.S_IMODE(tmp_path.stat().st_mode)
+    original_db_mode = stat.S_IMODE(db_path.stat().st_mode)
+    original_journal_mode = stat.S_IMODE(journal_path.stat().st_mode)
+    os.chmod(tmp_path, 0o500)
+    os.chmod(db_path, 0o400)
+    os.chmod(journal_path, 0o400)
     try:
         with pytest.raises(sqlite3.OperationalError, match="readonly database"):
             connection.ReadOnlyDatabase(db_path).run_read(
                 lambda db: db.execute("SELECT value FROM rows LIMIT 1").fetchone()[0]
             )
     finally:
-        os.chmod(tmp_path, 0o755)
-        os.chmod(db_path, 0o644)
-        os.chmod(journal_path, 0o644)
+        os.chmod(tmp_path, original_dir_mode)
+        os.chmod(db_path, original_db_mode)
+        os.chmod(journal_path, original_journal_mode)
 
 
 def test_snapshot_cache_expires_and_token_changes_invalidate(tmp_path) -> None:

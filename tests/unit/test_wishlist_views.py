@@ -63,6 +63,40 @@ def test_wishlist_name_resolution_uses_exact_override_before_normalized_override
     assert resolver.resolve("example_store", "https://other.test/A1") == "Normalized"
 
 
+def test_wishlist_owner_filter_groups_lists_by_separator_across_platforms(tmp_path) -> None:
+    import sqlite3
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO items (platform,wishlist_id,item_id,name,price_cents,currency,available,"
+            "first_seen,last_seen) VALUES "
+            "('example_registry','LIST0002','ITEM0003','Item 0003',500,'USD',1,"
+            "'2026-12-01T00:00:00Z','2026-12-02T00:00:00Z')"
+        )
+    settings = settings_for(
+        str(database),
+        wishlist_name_overrides={
+            "LIST0001": "Owner A - Store",
+            "https://example.test/person/placeholder": "Owner B - Registry",
+            "LIST0002": "Owner A - Registry",
+        },
+    )
+    client = TestClient(create_app(settings))
+
+    response = client.get("/wishlists?owner=Owner+A")
+
+    assert response.status_code == 200
+    assert 'value="Owner A" selected' in response.text
+    assert "Item 0001" in response.text
+    assert "Item 0003" in response.text
+    assert "Item 0002" not in response.text
+
+    unmatched_owner = client.get("/wishlists?owner=No+Matching+Group")
+    assert "No items match these filters." in unmatched_owner.text
+    assert "Item 0001" not in unmatched_owner.text
+
+
 def test_parse_utc_normalizes_datetime_and_timezone_offsets() -> None:
     from datetime import UTC, datetime, timedelta, timezone
 
@@ -235,6 +269,7 @@ def test_filter_state_round_trip_invalid_values_are_dropped_with_notice() -> Non
         {
             "q": ["Item %_"],
             "platform": ["example_store", "example_registry"],
+            "owner": ["Owner A"],
             "age_min": ["365"],
             "page": ["3"],
             "per_page": ["100"],
@@ -244,6 +279,7 @@ def test_filter_state_round_trip_invalid_values_are_dropped_with_notice() -> Non
     reparsed = params.parse_wishlist_state(encoded)
     assert reparsed.q == state.q
     assert reparsed.platform == state.platform
+    assert reparsed.owner == "Owner A"
     assert reparsed.age_min == 365
     assert reparsed.page == 3 and reparsed.per_page == 100
 
@@ -1183,6 +1219,20 @@ def test_root_path_is_applied_to_login_form_logout_tabs_pagination_and_assets(tm
         },
     )
     assert signed_in.headers["location"] == "/monitor/"
+    client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
+    login = client.get("/login")
+    client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
+    token = __import__("re").search(r'name="csrf_token" value="([^\"]+)"', login.text)[1]
+    signed_in_under_root = client.post(
+        "/login",
+        data={
+            "username": "admin",
+            "password": "password",
+            "csrf_token": token,
+            "next": "/status",
+        },
+    )
+    assert signed_in_under_root.headers["location"] == "/monitor/status"
     client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
     page = client.get("/wishlists?price_below=12.50&per_page=25")
     assert 'href="/monitor/wishlists/changes"' in page.text

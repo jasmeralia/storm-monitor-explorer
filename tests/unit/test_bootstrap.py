@@ -68,11 +68,242 @@ def test_auth_mode_guard_rails(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="loopback"):
         Settings(_env_file=None)
 
+    monkeypatch.setenv("ALLOW_UNAUTHENTICATED_REMOTE", "true")
+    assert Settings(_env_file=None).auth_mode == "none"
+
     monkeypatch.setenv("HOST", "127.0.0.1")
     assert Settings(_env_file=None).auth_mode == "none"
     monkeypatch.setenv("AUTH_MODE", "proxy")
     with pytest.raises(ValueError, match="not supported"):
         Settings(_env_file=None)
+
+
+def test_password_change_persists_hash_and_invalidates_other_sessions(tmp_path) -> None:
+    import json
+
+    from argon2 import PasswordHasher
+    from tests.fixtures.builders import build_wishlist_db
+
+    old_hash = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash("old-password")
+    state_path = tmp_path / "auth" / "password.json"
+    state_path.parent.mkdir()
+    settings = Settings(
+        _env_file=None,
+        wishlist_db_path=build_wishlist_db(tmp_path / "wishlist.db"),
+        auth_password_hash=old_hash,
+        auth_password_state_path=state_path,
+        session_secret="A" * 44,
+        cookie_secure=False,
+    )
+    app = create_app(settings)
+    current = TestClient(app, follow_redirects=False)
+    other = TestClient(app, follow_redirects=False)
+
+    def login(client: TestClient, password: str):
+        page = client.get("/login")
+        token = re.search(r'name="csrf_token" value="([^\"]+)"', page.text)
+        assert token is not None
+        return client.post(
+            "/login",
+            data={"username": "admin", "password": password, "csrf_token": token[1]},
+        )
+
+    assert login(current, "old-password").status_code == 303
+    assert login(other, "old-password").status_code == 303
+    account = current.get("/account")
+    assert account.status_code == 200
+    assert "Change password" in account.text
+    token = re.search(r'name="csrf_token" value="([^\"]+)"', account.text)
+    assert token is not None
+
+    wrong_current_password = current.post(
+        "/account/password",
+        data={
+            "csrf_token": token[1],
+            "current_password": "incorrect-password",
+            "new_password": "new-strong-password",
+            "confirm_password": "new-strong-password",
+        },
+    )
+    assert wrong_current_password.status_code == 400
+    assert not state_path.exists()
+    token = re.search(r'name="csrf_token" value="([^\"]+)"', wrong_current_password.text)
+    assert token is not None
+
+    changed = current.post(
+        "/account/password",
+        data={
+            "csrf_token": token[1],
+            "current_password": "old-password",
+            "new_password": "new-strong-password",
+            "confirm_password": "new-strong-password",
+        },
+    )
+    assert changed.status_code == 303
+    assert current.get("/status").status_code == 200
+    assert other.get("/status").status_code == 303
+    state = json.loads(state_path.read_text())
+    assert "new-strong-password" not in settings.auth_password_state_path.read_text()
+    assert state["session_version"] == 2
+    assert PasswordHasher().verify(state["password_hash"], "new-strong-password")
+    assert state_path.stat().st_mode & 0o077 == 0
+
+    reloaded = Settings(
+        _env_file=None,
+        wishlist_db_path=tmp_path / "wishlist.db",
+        auth_password_hash=old_hash,
+        auth_password_state_path=state_path,
+        session_secret="A" * 44,
+        cookie_secure=False,
+    )
+    assert reloaded.auth_password_hash == state["password_hash"]
+    current.cookies.clear()
+    assert "Invalid username or password." in login(current, "old-password").text
+    assert login(current, "new-strong-password").status_code == 303
+
+
+def test_password_change_rejects_csrf_short_mismatch_and_save_errors(tmp_path, monkeypatch) -> None:
+    from argon2 import PasswordHasher
+    from tests.fixtures.builders import build_wishlist_db
+
+    from storm_monitor_explorer.security import auth
+
+    state_path = tmp_path / "auth" / "password.json"
+    settings = Settings(
+        _env_file=None,
+        wishlist_db_path=build_wishlist_db(tmp_path / "wishlist.db"),
+        auth_password_hash=PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(
+            "synthetic-current-password"
+        ),
+        auth_password_state_path=state_path,
+        session_secret="A" * 44,
+        cookie_secure=False,
+    )
+    client = TestClient(create_app(settings), follow_redirects=False)
+    login_page = client.get("/login")
+    login_token = re.search(r'name="csrf_token" value="([^\"]+)"', login_page.text)
+    assert login_token is not None
+    assert (
+        client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "synthetic-current-password",
+                "csrf_token": "bad",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "synthetic-current-password",
+                "csrf_token": login_token[1],
+            },
+        ).status_code
+        == 303
+    )
+    account = client.get("/account")
+    token = re.search(r'name="csrf_token" value="([^\"]+)"', account.text)
+    assert token is not None
+    password_form = {
+        "csrf_token": token[1],
+        "current_password": "synthetic-current-password",
+        "new_password": "valid-new-password",
+        "confirm_password": "valid-new-password",
+    }
+
+    bad_password_csrf = client.post(
+        "/account/password", data={**password_form, "csrf_token": "bad"}
+    )
+    assert bad_password_csrf.status_code == 403
+    assert (
+        client.post(
+            "/account/password", data={**password_form, "new_password": "short"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/account/password", data={**password_form, "confirm_password": "different-password"}
+        ).status_code
+        == 400
+    )
+
+    def fail_save(*_args) -> None:
+        raise OSError("synthetic storage failure")
+
+    monkeypatch.setattr(auth, "save_password_state", fail_save)
+    assert client.post("/account/password", data=password_form).status_code == 503
+
+
+def test_password_change_is_disabled_without_persistent_state_path(tmp_path) -> None:
+    from argon2 import PasswordHasher
+    from tests.fixtures.builders import build_wishlist_db
+
+    settings = Settings(
+        _env_file=None,
+        wishlist_db_path=build_wishlist_db(tmp_path / "wishlist.db"),
+        auth_password_hash=PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(
+            "synthetic-current-password"
+        ),
+        session_secret="A" * 44,
+        cookie_secure=False,
+    )
+    client = TestClient(create_app(settings), follow_redirects=False)
+    login_page = client.get("/login")
+    login_token = re.search(r'name="csrf_token" value="([^\"]+)"', login_page.text)
+    assert login_token is not None
+    assert (
+        client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "synthetic-current-password",
+                "csrf_token": login_token[1],
+            },
+        ).status_code
+        == 303
+    )
+    account = client.get("/account")
+    token = re.search(r'name="csrf_token" value="([^\"]+)"', account.text)
+    assert token is not None
+
+    response = client.post(
+        "/account/password",
+        data={
+            "csrf_token": token[1],
+            "current_password": "synthetic-current-password",
+            "new_password": "valid-new-password",
+            "confirm_password": "valid-new-password",
+        },
+    )
+
+    assert response.status_code == 503
+    assert "Password changes are not enabled" in response.text
+
+
+def test_unauthenticated_remote_requires_explicit_opt_in(tmp_path) -> None:
+    common = {
+        "_env_file": None,
+        "auth_mode": "none",
+        "allow_unauthenticated": True,
+        "host": "0.0.0.0",
+        "wishlist_db_path": tmp_path / "synthetic.db",
+    }
+    with pytest.raises(ValueError, match="ALLOW_UNAUTHENTICATED_REMOTE"):
+        Settings(**common)
+    settings = Settings(**common, allow_unauthenticated_remote=True)
+    assert settings.auth_mode == "none"
+    from tests.fixtures.builders import build_wishlist_db
+
+    settings.wishlist_db_path = build_wishlist_db(tmp_path / "wishlist.db")
+    client = TestClient(create_app(settings), follow_redirects=False)
+    assert client.get("/").status_code == 200
+    assert client.get("/account").status_code == 404
+    assert client.post("/account/password").status_code == 404
 
 
 def test_session_secret_is_validated_when_authentication_is_disabled() -> None:
@@ -431,7 +662,18 @@ def test_json_formatter_preserves_exception_tracebacks() -> None:
 
 @pytest.mark.parametrize(
     "slug",
-    ["api", "static", "login", "logout", "status", "healthz", "wishlists", "trakt", "robots"],
+    [
+        "account",
+        "api",
+        "static",
+        "login",
+        "logout",
+        "status",
+        "healthz",
+        "wishlists",
+        "trakt",
+        "robots",
+    ],
 )
 def test_adult_slug_rejects_reserved_root_routes(tmp_path, slug: str) -> None:
     with pytest.raises(ValueError, match="reserved"):

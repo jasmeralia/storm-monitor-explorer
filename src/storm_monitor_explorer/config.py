@@ -17,6 +17,8 @@ from argon2.exceptions import InvalidHashError
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from storm_monitor_explorer.security.password_state import load_password_state
+
 DEFAULT_WISHLIST_URL_TEMPLATES = {
     "amazon": "https://www.amazon.com/hz/wishlist/ls/{identifier}",
     "throne": "https://throne.com/{identifier}",
@@ -75,6 +77,8 @@ class Settings(BaseSettings):
     auth_mode: str = "password"
     auth_username: str = "admin"
     auth_password_hash: str | None = None
+    auth_password_state_path: Path | None = None
+    auth_session_version: int = Field(default=1, ge=1, exclude=True)
     session_secret: str | None = None
     session_max_age_hours: int = Field(default=168, ge=1)
     cookie_secure: bool = True
@@ -83,6 +87,7 @@ class Settings(BaseSettings):
     auth_proxy_header: str = "Remote-User"
     auth_proxy_trusted_ips: str | None = None
     allow_unauthenticated: bool = False
+    allow_unauthenticated_remote: bool = False
     health_detail_public: bool = False
 
     @field_validator("wishlist_name_overrides", "wishlist_url_templates", mode="before")
@@ -166,6 +171,7 @@ class Settings(BaseSettings):
     @classmethod
     def valid_adult_tab_slug(cls, value: str) -> str:
         if re.fullmatch(r"[a-z][a-z0-9-]{0,39}", value) is None or value in {
+            "account",
             "api",
             "healthz",
             "status",
@@ -226,16 +232,24 @@ def _validate_authentication(settings: Settings) -> None:
     if settings.auth_mode == "password":
         if settings.forwarded_allow_ips == "*":
             raise ValueError("FORWARDED_ALLOW_IPS='*' is not allowed in password mode")
+        if settings.auth_password_state_path is not None:
+            password_state = load_password_state(settings.auth_password_state_path)
+            if password_state is not None:
+                settings.auth_password_hash = password_state.password_hash
+                settings.auth_session_version = password_state.session_version
         _validate_password_auth(settings)
     if settings.auth_mode == "none":
         if not settings.allow_unauthenticated:
             raise ValueError("AUTH_MODE=none requires ALLOW_UNAUTHENTICATED=true")
         try:
             address = ipaddress.ip_address(settings.host)
-        except ValueError as exc:
-            raise ValueError("AUTH_MODE=none requires a loopback HOST") from exc
-        if not address.is_loopback:
-            raise ValueError("AUTH_MODE=none requires a loopback HOST")
+        except ValueError:
+            address = None
+        remote_bind = address is None or not address.is_loopback
+        if remote_bind and not settings.allow_unauthenticated_remote:
+            raise ValueError(
+                "non-loopback AUTH_MODE=none requires ALLOW_UNAUTHENTICATED_REMOTE=true"
+            )
     if settings.session_secret:
         _validate_session_secret(settings.session_secret)
 

@@ -9,6 +9,8 @@ __pycache__/
 coverage.xml
 htmlcov/
 dev-data/
+auth-password-state.json
+.kanna/
 dist/
 build/
 *.egg-info/

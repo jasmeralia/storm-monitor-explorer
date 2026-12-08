@@ -243,6 +243,7 @@ class WishlistFilterState:
     q_in_url: bool = False
     platform: list[str] = field(default_factory=list)
     lists: list[str] = field(default_factory=list)
+    owner: str = ""
     price_below: str = ""
     price_min: str = ""
     price_known: str = "any"
@@ -315,6 +316,7 @@ def parse_wishlist_state(
     state.q_in_url = _first(query, "q_in") == "url"
     state.platform = list(dict.fromkeys(_values(query, "platform")))
     state.lists = list(dict.fromkeys(_values(query, "list")))
+    state.owner = _first(query, "owner").strip()
     state.formats = list(dict.fromkeys(_values(query, "format")))
     price_value = _first(query, "price_below")
     if price_value:
@@ -459,6 +461,8 @@ def encode_state(
         result["platform"] = state.platform
     if state.lists:
         result["list"] = state.lists
+    if state.owner:
+        result["owner"] = state.owner
     if state.price_below:
         result["price_below"] = state.price_below
     if state.price_min:

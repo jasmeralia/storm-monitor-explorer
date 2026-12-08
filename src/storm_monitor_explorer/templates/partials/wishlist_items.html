@@ -14,6 +14,11 @@
         {% for platform in results.platforms %}<option value="{{ platform }}" {% if platform in state.platform %}selected{% endif %}>{{ platform }}</option>{% endfor %}
       </select>
     </label>
+    {% if results.owners %}
+    <label>Owner
+      <select name="owner"><option value="">All owners</option>{% for owner in results.owners %}<option value="{{ owner }}" {% if owner == state.owner %}selected{% endif %}>{{ owner }}</option>{% endfor %}</select>
+    </label>
+    {% endif %}
     <label>Wishlist
       <select name="list" multiple size="4">
         {% for platform, identifier, name in results.lists %}<option value="{{ identifier }}" {% if identifier in state.lists %}selected{% endif %}>{{ platform }} · {{ name }}</option>{% endfor %}

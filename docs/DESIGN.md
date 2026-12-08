@@ -147,8 +147,9 @@ Considered and rejected:
 
 ### 2.2 Request flow
 
-1. The auth middleware checks the session cookie (§8). Unauthenticated requests get a
-   redirect to `/login`, or 401 for the API.
+1. In password mode, the auth middleware checks the session cookie (§8). Unauthenticated
+   requests get a redirect to `/login`, or 401 for the API. `AUTH_MODE=none` skips this check
+   after its explicit configuration guard rails pass.
 2. The route parses query params into a per-tab pydantic `FilterState`. Unknown keys are
    ignored, and invalid values are dropped with a visible notice rather than causing a 422.
    A shared link with a stale param still renders.
@@ -447,6 +448,9 @@ Value quirks to normalize:
 - Wishlist URL: reproduce the monitor's `_wishlist_url()` rules. Use the identifier as-is
   when it is a URL. Otherwise use the platform URL template, configurable via
   `WISHLIST_URL_TEMPLATES` with defaults for amazon and throne.
+- The Items view's optional `owner` filter groups resolved display names by the first exact
+  ` - ` separator. A selected owner matches lists across platforms; names without that separator
+  are not included in the owner dropdown.
 - Config entries that have **no rows** in the DB are listed in the Lists view as "never
   stored". DB lists with **no config entry** are listed as "not in config (orphaned)".
 - **`items.first_seen` is reset whenever an item is removed and re-added.** The `items` row
@@ -942,16 +946,18 @@ bind-mounted as a file instead.
 | `ADULT_SALE_LOOKBACK_DAYS` | `90` | Reference window for the `price_drop` basis. Needs the `price_history` cap (§5.3.3). |
 | `ADULT_PRICE_STALE_AFTER_HOURS` | `168` | A per-video price whose `price_checked_at` is older than this gets the stale badge. |
 | **Auth / security** (§8) | | |
-| `AUTH_MODE` | `password` | `password` or `none` in v1. `proxy` is reserved for the optional, future header-auth mode (§8.3) and is rejected at startup until that mode is built. |
+| `AUTH_MODE` | `password` | `password` or `none`. `proxy` is reserved for the optional, future header-auth mode (§8.3) and is rejected at startup until that mode is built. |
 | `AUTH_USERNAME` | `admin` | |
 | `AUTH_PASSWORD_HASH` | unset | An argon2id PHC string. **Required** in `password` mode. Startup fails without it. |
+| `AUTH_PASSWORD_STATE_PATH` | unset | Persistent password verifier written by the Account page. The parent directory must be a writable persistent mount; the file is created with mode `0600`. |
 | `SESSION_SECRET` | unset | At least 32 random bytes, base64. **Required** in `password` mode. |
 | `SESSION_MAX_AGE_HOURS` | `168` | |
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-HTTP local development. |
 | `LOGIN_RATE_LIMIT` | `5/minute` | Per client IP, plus a global limit of `30/minute`. |
 | `AUTH_PROXY_HEADER` | `Remote-User` | *Future* `proxy` mode only. Ignored in v1. |
 | `AUTH_PROXY_TRUSTED_IPS` | unset | *Future* `proxy` mode only. Ignored in v1. |
-| `ALLOW_UNAUTHENTICATED` | `false` | Must be `true` for `AUTH_MODE=none` to start. Even then the app refuses to start unless `HOST` is a loopback address. |
+| `ALLOW_UNAUTHENTICATED` | `false` | Must be `true` for `AUTH_MODE=none` to start. |
+| `ALLOW_UNAUTHENTICATED_REMOTE` | `false` | Also required for `AUTH_MODE=none` with a non-loopback `HOST`. Use only when a restricted reverse proxy is the sole network path to the app. |
 | `HEALTH_DETAIL_PUBLIC` | `false` | When true, detailed `/status` is served without auth. Not recommended. |
 
 Startup validation fails fast, with a clear message, when:
@@ -982,22 +988,25 @@ Startup validation fails fast, with a clear message, when:
 | B. Proxy forward-auth / SSO (oauth2-proxy, Authelia, Authentik, …) and a trusted identity header | Real MFA and SSO, centralized | Needs an identity provider. The app must check that the header came from the proxy. |
 | C. **Built-in single-user login** (argon2id hash, signed session cookie) | Secure by default without extra infrastructure, and works behind any proxy | One more secret to manage. No MFA. |
 | D. Network-only (VPN or private overlay network, no public route) | Smallest attack surface | Less convenient. Not available everywhere. |
+| E. **Proxy ACL only** (no app login) | Simple access behind an existing trusted IP allow-list | The proxy becomes the only access boundary; direct app access must remain blocked. |
 
 ### 8.3 Decision
 
-**Decision D2: C, the built-in login, is the default and only v1 mode. The reverse proxy
-adds TLS and an IP allow-list as a complementary layer. B is optional and future work.**
+**Decision D2: C, the built-in login, is the default. E is supported as an explicit opt-in
+for deployments that already restrict traffic at the reverse proxy. B remains optional future
+work.**
 
-The expected deployment has no SSO or forward-auth provider. The reverse proxy provides
-TLS termination and an IP allow-list (access list) only, not authentication. Each layer
-covers a different failure:
+The expected deployment has no SSO or forward-auth provider. Password mode combines the
+reverse proxy's TLS termination and IP allow-list with the app login. Proxy-only mode is
+available when the operator accepts that the proxy is the sole access boundary:
 - The **IP allow-list** stops the login page from being reachable at all from outside the
   allowed networks. That blunts credential stuffing and hides the service.
 - The **built-in login** still protects the data if the allow-list is misconfigured or too
   broad (for example, a mobile carrier's address range), or if the container port is
   reached directly.
 
-Neither layer depends on the other.
+In proxy-only mode, the app must be reachable only through the restricted proxy network. A
+directly published port would bypass the access list.
 
 - `AUTH_MODE=password` is the default. The app refuses to start without
   `AUTH_PASSWORD_HASH` and `SESSION_SECRET`.
@@ -1009,8 +1018,13 @@ Neither layer depends on the other.
   - Login attempts are rate-limited per IP and globally, using an in-memory sliding window.
     Failures return a generic error.
   - Logout is a `POST` that clears the session.
-- `AUTH_MODE=none` is for local development only. It requires
-  `ALLOW_UNAUTHENTICATED=true` **and** a loopback bind.
+- In password mode, the Account page changes the password after checking the current password
+  and CSRF token. The Argon2id verifier is atomically stored in `AUTH_PASSWORD_STATE_PATH` with
+  mode `0600`; a session version invalidates earlier sessions. The state directory must be a
+  writable persistent mount.
+- `AUTH_MODE=none` requires `ALLOW_UNAUTHENTICATED=true`. A non-loopback bind also requires
+  `ALLOW_UNAUTHENTICATED_REMOTE=true`; use that only when a restricted proxy is the sole route
+  to the app.
 - **Reverse proxy (complementary layer):**
   - Terminate TLS and set HSTS there.
   - Restrict the proxy host to an IP allow-list of the networks the operator uses.
@@ -1572,8 +1586,11 @@ services:
       - no-new-privileges:true
     environment:
       PYTHONUNBUFFERED: "1"
+      AUTH_PASSWORD_STATE_PATH: /data/auth/password-state.json
       # Real env vars here override values in the mounted .env file.
     volumes:
+      # Only app-managed password state is writable; monitor DB mounts stay read-only.
+      - /path/to/storm-monitor-explorer/auth:/data/auth:rw
       # Config: bind-mount the .env file read-only (do NOT use env_file:).
       - /path/to/storm-monitor-explorer/.env:/app/.env:ro
       # Rollback-journal DBs: mount the single DB FILE read-only (§3.5). This keeps the
@@ -1614,8 +1631,8 @@ shows every configured source as `ok`.
 
 - `GET /healthz` is unauthenticated liveness. It returns `200 {"status":"ok"}` when the
   process is serving. It does not touch the DBs and reveals nothing else.
-- `GET /status` is authenticated readiness and detail (HTML, with JSON via `Accept` or
-  `/api/v1/status`).
+- `GET /status` is readiness and detail (HTML, with JSON via `Accept` or `/api/v1/status`);
+  authentication applies only in password mode.
   - Overall fields: app version, uptime, and auth mode.
   - Per configured source:
     - `enabled`, plus the configured path's basename only,
@@ -1675,21 +1692,22 @@ change.
   - `Settings` with validation,
   - `create_app` with `/healthz`,
   - security-headers middleware,
-  - auth (password mode and login/logout) with tests,
+  - auth (password mode, password changes, and optional no-auth mode) with tests,
   - Dockerfile, Compose example, `.env.example`,
   - CI, CodeQL, Dependabot, codecov.yml,
   - AGENTS.md, CLAUDE.md, README.
 - **Tests first (§9.0):**
   - Settings: env over `.env` precedence, a missing `.env` is fine, fail-fast on missing
-    required values, and the auth-mode guard rails (`none` needs the flag and a loopback
-    bind; `proxy` is rejected).
-  - Auth flow: wrong and right password, session cookie flags, CSRF rejection, login
-    rate limiting, logout, and every protected route redirecting or returning 401.
+    required values, and the auth-mode guard rails (`none` requires explicit opt-ins for
+    non-loopback binds; `proxy` is rejected).
+  - Auth flow: wrong and right password, password changes and session invalidation, optional
+    no-auth mode, session cookie flags, CSRF rejection, login rate limiting, logout, and
+    protected-route behavior.
   - Security headers (CSP and the rest) on every response, and `/healthz` open but
     detail-free.
   - CI smoke: the built image answers `/healthz`.
 - Acceptance:
-  - CI publishes an image that serves an authenticated empty shell.
+  - CI publishes an image that serves the password-protected default shell.
   - The bootstrap checklist in §10.6 is done.
 
 **Phase 1 — Data-access core.** No blockers.
@@ -1884,13 +1902,13 @@ can be revisited in review.
 | # | Topic | Decision | Basis | Where |
 |---|---|---|---|---|
 | D1 | Repo name | `storm-monitor-explorer`, with Python package `storm_monitor_explorer`, GHCR image `ghcr.io/<owner>/storm-monitor-explorer`, and Compose service `storm-monitor-explorer`. Config env vars have no app prefix; they are grouped by source (`WISHLIST_*`, `TRAKT_*`, `ADULT_*`). | Owner | throughout |
-| D2 | Auth | The built-in single-user login (`password`) is the default and the only v1 mode. The reverse proxy's TLS and IP allow-list are a complementary layer, not authentication. A trusted-header `proxy` mode is optional future work, and its config names are reserved. | Owner | §8.3 |
+| D2 | Auth | The built-in single-user login (`password`) is the default. `none` is available by explicit opt-in for deployments whose restricted proxy is the sole access boundary. A trusted-header `proxy` mode is optional future work, and its config names are reserved. | Owner | §8.3 |
 | D3 | Trakt titles | trakt-watchlist-monitor adds `watchlist_items` first (odoo task 671). It is a hard prerequisite for the Trakt tab. **There is no IDs-only interim tab.** Persisting the per-cycle sale decision is optional in the same change, and is used when present. | Owner (prerequisite), design (no interim tab) | §0, §5.2, §5.2.4 |
 | D4 | Sale and deal filters | There is no fixed sale threshold. A `discount_min` dropdown in 5% steps, a `price_below` filter, and age filters (`age_min`/`age_max`, a sortable age column, and a long-standing badge on wishlists and trakt) apply on every tab where the data supports them. The reference window is 90 days. | Owner | §5 (shared), §5.1.2–5.1.4, §5.2.3, §5.3.2–5.3.3 |
 | D5 | Stale data | Always shown, with a badge, and never hidden by default. This includes stale adult per-video prices. | Owner | §5 (shared), §5.3.3 |
 | D6 | Mount scope | The rollback-journal DBs (wishlists, trakt) use single-file mounts. The WAL DB (adult) uses a dedicated directory mount once upstream has moved it (odoo task 676). | Owner question, answered by testing | §0, §3.5, §8.6, §10.8 |
 | D7 | Thumbnails | Hot-linked with `no-referrer` on wishlists and trakt, and off by default on the adult tab. No image proxy in v1. | Default | §8.5 |
-| D8 | API auth | Session cookie only in v1. Token auth is a later option. | Default | §8.3 |
+| D8 | API auth | Session cookie in password mode; `none` mode has no app auth. Token auth is a later option. | Default | §8.3 |
 | D9 | Schema versions | Recommend `PRAGMA user_version` upstream (odoo task 678 adopts it for adult-sub-monitor). Detection stays column-based. | Default | §4 |
 | D10 | Dependabot | The `uv` ecosystem, confirmed and verified against GitHub's documentation. | Owner, verified | §10.5 |
 | D11 | Client-side saved views | Not in v1. URLs and the read-only YAML presets file only. | Default | §10.11 |

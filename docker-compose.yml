@@ -11,7 +11,10 @@ services:
       - no-new-privileges:true
     environment:
       PYTHONUNBUFFERED: "1"
+      AUTH_PASSWORD_STATE_PATH: /data/auth/password-state.json
     volumes:
+      # App-managed password verifier only; prepare this directory writable by UID 1001.
+      - /path/to/storm-monitor-explorer/auth:/data/auth:rw
       - /path/to/storm-monitor-explorer/.env:/app/.env:ro
       - /path/to/wishlist-monitor/wishlist_state.sqlite3:/data/wishlists.sqlite3:ro
       - /path/to/trakt-monitor/data/prices.db:/data/trakt.db:ro

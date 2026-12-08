@@ -105,8 +105,9 @@ Wishlist item details and row drawers chart all retained item observations, whil
 The Wishlist Items page has a compact filter toolbar with visible common controls and a disclosure
 for less-used filters. Its dense, responsive result rows preserve shareable query parameters,
 support adjustable text size, and load item facts and price history into an inline detail row.
-Per-video purchase details chart the complete change-only price history and extend the last step
-to the latest price check when that timestamp is available. Both charts use accessible,
+Video rows offer an inline detail drawer and a full detail page. Per-video purchase details chart
+the complete change-only price history and extend the last step to the latest price check when
+that timestamp is available. Both charts use accessible,
 server-rendered SVG with keyboard and pointer/touch inspection. A single priced observation is
 shown as text; missing history and unpriced history have distinct messages. Subscription videos
 and title-and-quality items have no per-item series chart.
@@ -123,7 +124,8 @@ returns readiness data.
 
 Each list exports to `/<tab>/<view>.csv` and `/<tab>/<view>.json`: `/wishlists/items`,
 `/wishlists/changes`, `/wishlists/lists`, `/trakt/items`, `/trakt/alerts`, and
-`/<ADULT_TAB_SLUG>/items`. Exports keep the active filters and sort, include all matching pages
+`/<ADULT_TAB_SLUG>/items`. CSV and JSON links are visible on the Videos screen. Exports keep the
+active filters and sort, include all matching pages
 up to `EXPORT_MAX_ROWS`, and report truncation with `X-Export-Truncated: true`; JSON also contains
 `truncated`. CSV columns are fixed per view and exclude source paths, credentials, and raw JSON
 blobs. Cells beginning with `=`, `+`, `-`, `@`, tab, or carriage return receive a leading

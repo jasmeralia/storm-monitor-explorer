@@ -682,6 +682,12 @@ discount, and price-below visible, with its date range under More. Quality facet
 checkbox dropdowns while keeping the `quality` query key.
 
 Filters:
+
+The shared toolbar keeps Search, Search in, Site, Creator, Performer, Tags, and Pricing visible.
+Type, duration, price, first-seen dates, sale controls, age, notification state, delivery status,
+and page size are grouped under “More (n active)”. Facets use checkbox dropdowns with the
+existing query parameter names. When a source lacks pricing or history support, the disabled and
+unavailable labels remain visible as applicable.
 - `q`: substring match on `title`. A bare number also matches `trakt_id` or `tmdb_id`
   exactly.
 - `type`: movie/show.
@@ -869,14 +875,18 @@ Columns:
 The long-standing badge is not used on this tab. Age here means "how long ago it was
 released or detected", not "how long it has been wanted".
 
-Row expansion is an HTMX-loaded detail row. It shows the description (escaped, with line
-breaks preserved) and the full tag list. Per-video purchase rows with `price_history` also show
-an accessible SVG step chart based on the complete change-only history, followed by the paginated
-observation table. The chart extends its final step to `price_checked_at` when available.
-Subscription rows show no per-video chart. The title-and-quality source retains only a latest
-price by title and quality, so no observation-series chart is shown there. Charts share a
-scrollable 640-by-280 viewBox,
-keyboard navigation, and pointer/touch date-and-price inspection; tables remain the text alternative.
+The dense table uses 25 px rows. Type, Reference, Notified, and Tags hide at widths up to
+1100 px; Site and First seen hide at widths up to 820 px. Every row has an “Open details” page
+link and an inline drawer control. The drawer request returns only the detail row for HTMX, with
+video facts, description (escaped, with line breaks preserved), and the full tag list. Per-video
+purchase rows with `price_history` also show an accessible SVG step chart based on the complete
+change-only history, followed by the paginated observation table. The chart extends its final
+step to `price_checked_at` when available. Subscription rows show no per-video chart. The
+title-and-quality source retains only a latest price by title and quality, so no observation-series
+chart is shown there. Charts share a scrollable 640-by-280 viewBox, keyboard navigation, and
+pointer/touch date-and-price inspection; tables remain the text alternative. The chart's delegated
+handlers continue to work after HTMX swaps the drawer into the page. CSV and JSON links include
+the current query so exports retain active filters and sort order.
 
 #### 5.3.3 Sale and discount logic (per-video purchase rows only)
 

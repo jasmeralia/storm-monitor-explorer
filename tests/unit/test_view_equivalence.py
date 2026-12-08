@@ -31,7 +31,8 @@ class _BodyRows(HTMLParser):
         if tag == "tbody":
             self._in_body = True
         elif tag == "tr" and self._in_body:
-            self._skip_row = "wishlist-detail-row" in dict(attrs).get("class", "")
+            row_classes = dict(attrs).get("class", "").split()
+            self._skip_row = bool({"wishlist-detail-row", "adult-detail-row"} & set(row_classes))
             self._in_row = True
             self._row = []
         elif tag in {"td", "th"} and self._in_row:

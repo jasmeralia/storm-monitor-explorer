@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
@@ -563,6 +564,7 @@ def adult_view(request: Request) -> HTMLResponse:
                 root_path=settings.root_path,
                 adult_slug=settings.adult_tab_slug,
             ),
+            query_string=request.url.query,
         ),
     )
 
@@ -580,6 +582,16 @@ def adult_detail(request: Request) -> HTMLResponse:
     detail_page = detail_state.page
     detail_notices = detail_state.notices
     capabilities = source.status().capabilities
+    detail_columns, _ = source.read_cached(
+        "adult-columns",
+        lambda database: {
+            str(row[1]) for row in database.execute('PRAGMA table_info("seen_items")')
+        },
+    )
+    optional_details = ("notified_at", "video_type", "duration", "creator", "performers")
+    detail_projection = ", ".join(
+        f'"{name}"' if name in detail_columns else f"NULL AS {name}" for name in optional_details
+    )
     description_sql = "description" if "description" in capabilities else "'' AS description"
     tags_sql = "tags" if "tags" in capabilities else "'[]' AS tags"
     video_id_sql = "video_id" if "pricing" in capabilities else "NULL AS video_id"
@@ -591,7 +603,8 @@ def adult_detail(request: Request) -> HTMLResponse:
 
     def fetch(database: Any) -> dict[str, Any] | None:
         item = database.execute(
-            f"SELECT title, {description_sql}, {tags_sql}, {video_id_sql}, {scanned_sql}, "
+            f"SELECT site_name, first_seen_at, {detail_projection}, title, {description_sql}, "
+            f"{tags_sql}, {video_id_sql}, {scanned_sql}, "
             f"{pricing_model_sql}, {checked_sql} "
             "FROM seen_items "
             "WHERE site_name=? AND item_id=?",
@@ -638,6 +651,7 @@ def adult_detail(request: Request) -> HTMLResponse:
             prices_truncated = False
         item_data = dict(item)
         item_data["tag_values"] = _json_list(item_data.get("tags"))
+        item_data["performer_values"] = _json_list(item_data.get("performers"))
         return {
             "item": item_data,
             "prices": prices,
@@ -698,6 +712,13 @@ def adult_detail(request: Request) -> HTMLResponse:
         },
         notices=detail_notices,
         chart=chart,
+        detail_dom_id=(
+            request.headers.get("HX-Target", "")
+            if re.fullmatch(r"adult-detail-\d+", request.headers.get("HX-Target", ""))
+            else ""
+        ),
+        detail_colspan=(11 if "pricing" in capabilities else 9)
+        + (1 if request.app.state.settings.adult_show_thumbnails else 0),
     )
     template_name = (
         "adult/detail.html"

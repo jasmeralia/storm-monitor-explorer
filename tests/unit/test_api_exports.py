@@ -946,7 +946,7 @@ def test_saved_presets_cache_parsed_yaml_until_file_identity_changes(tmp_path, m
 
 
 def test_screenshot_script_uses_neutral_page_paths_and_local_port() -> None:
-    from scripts.make_screenshots import OUTPUTS, _port
+    from scripts.make_screenshots import OUTPUTS, PAGE_OPTIONS, _port
 
     assert OUTPUTS == {
         "wishlists": "/wishlists",
@@ -954,6 +954,7 @@ def test_screenshot_script_uses_neutral_page_paths_and_local_port() -> None:
         "adult": "/videos",
         "status": "/status",
     }
+    assert PAGE_OPTIONS == {"viewport": {"width": 1290, "height": 690}, "color_scheme": "dark"}
     assert 1 <= _port() <= 65535
 
 

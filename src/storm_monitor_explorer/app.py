@@ -192,9 +192,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=503,
             )
         source_status = app.state.sources[error.key].status().as_dict()
+        error_template = "adult/error.html" if error.key == "adult" else "wishlists/error.html"
         return templates.TemplateResponse(
             request,
-            "wishlists/error.html",
+            error_template,
             {
                 "request": request,
                 "title": app_settings.adult_tab_label if error.key == "adult" else "Wishlists",

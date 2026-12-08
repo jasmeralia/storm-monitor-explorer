@@ -138,6 +138,27 @@ def test_writable_wal_directory_is_unavailable_before_schema_inspection(tmp_path
     assert "must be read-only" in result.reason
 
 
+def test_mountinfo_path_setting_controls_adult_directory_mount_check(tmp_path) -> None:
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    mountinfo_path = tmp_path / "mountinfo"
+    mountinfo_path.write_text(
+        f"24 21 8:1 /adult {adult.parent.resolve()} ro,relatime - ext4 /dev/sda1 ro\n",
+        encoding="utf-8",
+    )
+    settings = configured_settings(ADULT_DB_PATH=str(adult), MOUNTINFO_PATH=str(mountinfo_path))
+
+    source = registry.build_registry(settings)["adult"]
+    assert source.status().status == "ok"
+
+    mountinfo_path.write_text(
+        f"24 21 8:1 /adult {adult.parent.resolve()} rw,relatime - ext4 /dev/sda1 rw\n",
+        encoding="utf-8",
+    )
+    source = registry.build_registry(settings)["adult"]
+    assert source.status().status == "incompatible"
+    assert "WAL database directory mount must be read-only" in source.status().reason
+
+
 def test_schema_variants_report_status_and_required_names(tmp_path) -> None:
     expected = {
         "current": "ok",

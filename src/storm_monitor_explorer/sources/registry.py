@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from storm_monitor_explorer.config import Settings
 from storm_monitor_explorer.sources.adult import SCHEMA as ADULT_SCHEMA
 from storm_monitor_explorer.sources.base import SourceDefinition, SQLiteSource
@@ -16,7 +14,7 @@ def build_registry(settings: Settings, mountinfo: str | None = None) -> dict[str
     mountinfo_unavailable = False
     if mountinfo is None:
         try:
-            mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+            mountinfo = settings.mountinfo_path.read_text(encoding="utf-8")
         except OSError:
             mountinfo = ""
             mountinfo_unavailable = True

@@ -736,11 +736,11 @@ def _render_error(request: Request, reason: str) -> HTMLResponse:
     templates = cast(Jinja2Templates, request.app.state.templates)
     return templates.TemplateResponse(
         request,
-        "wishlists/error.html",
+        "adult/error.html",
         template_context(
             request,
             request.app.state.settings.adult_tab_label,
-            source_status={"reason": reason},
+            source_status={"status": "incompatible", "reason": reason},
             notices=[reason],
         ),
         status_code=503,

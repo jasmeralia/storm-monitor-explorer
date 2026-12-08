@@ -162,10 +162,24 @@ Considered and rejected:
 
 ### 2.3 UI appearance
 
-The interface is dark only; there is no light-mode variant. Normal text uses `#e7eaf0` on the
-page and panel backgrounds, with at least 13.23:1 contrast on `#1d222c`. Muted labels use
-`#8b93a3` and have at least 5.16:1 contrast on that panel background. Both exceed the WCAG AA
-4.5:1 requirement for normal text.
+The UI is dark only. The page background is `#12151b`; panels use `#181c24` and `#1d222c`, with
+`#262b36` borders. Main text is `#e7eaf0`, muted text is `#8b93a3`, and the accent is `#f2c14e`
+with `#1b1406` text on accent buttons. Main, muted, and accent-button text each meet at least
+4.5:1 contrast for normal text.
+
+The compact header keeps navigation and page actions in one short row. Views share a compact
+toolbar: common filters remain visible, while less-used filters sit under a “More” disclosure that
+shows its active-filter count. Results use dense rows and compact spacing. The status page presents
+each source as a status card.
+
+Price history is rendered as server-side SVG step lines. Charts can show a dashed comparison line
+and shaded unavailable periods, and support keyboard and pointer inspection. On narrow screens,
+charts stay in a horizontally scrollable responsive box. Wishlist and video rows open a details
+drawer inline, with a full detail page available as a regular link.
+
+At 1100px and 820px, views hide lower-priority columns progressively; each view documents its
+specific hidden columns below. Wishlist rows switch to a two-line layout at 620px. Coarse-pointer
+form controls are at least 32px tall; rows are 31px tall and icon targets are at least 30 × 26px.
 
 ---
 
@@ -720,8 +734,8 @@ Columns:
 | Last alert | Yes | |
 
 At 1100px, Pre-drop price, Monitor sale, and Last alert hide on the watchlist, and Pre-drop
-hides on Alerts. At 820px, Last observed and Status hide on the watchlist. Sortable headers
-remain linked with their `aria-sort` state at every width.
+hides on Alerts. At 820px, Last observed hides on the watchlist. Sortable headers remain linked
+with their `aria-sort` state at every width.
 
 **(b) Alerts** (`/trakt/alerts`). `notification_log` joined to `watchlist_items` for
 titles, as a feed.
@@ -987,6 +1001,7 @@ bind-mounted as a file instead.
 | `QUERY_TIMEOUT_MS` | `2000` | Hard cap per read transaction. It must stay below the monitors' write busy timeout (5 s). |
 | `CACHE_TTL_SECONDS` | `60` | An upper bound on top of snapshot-token invalidation. |
 | `CACHE_MAX_ENTRIES` | `256` | |
+| `MOUNTINFO_PATH` | `/proc/self/mountinfo` | Lets tests and fixture screenshots supply a synthetic mount table; production leaves it unset. |
 | **Wishlists source** | | |
 | `WISHLIST_DB_PATH` | unset | **When unset, the tab is hidden.** When set but unreadable, the tab is shown with an error. Single-file mount (§3.5). |
 | `WISHLIST_CONFIG_PATH` | unset | Optional monitor config JSON, used for list names only. Single-file mount; restart after editing it. |

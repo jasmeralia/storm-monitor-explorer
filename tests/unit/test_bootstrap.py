@@ -39,6 +39,35 @@ def test_settings_reads_env_over_dotenv_and_allows_missing_file(
     assert Settings().app_version == "dotenv"
 
 
+def test_mountinfo_path_defaults_and_reads_environment_override(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wishlist = tmp_path / "wishlist.db"
+    monkeypatch.setenv("WISHLIST_DB_PATH", str(wishlist))
+    monkeypatch.delenv("MOUNTINFO_PATH", raising=False)
+    settings = Settings(
+        _env_file=None,
+        auth_mode="none",
+        allow_unauthenticated=True,
+        host="127.0.0.1",
+        wishlist_db_path=wishlist,
+    )
+    assert settings.mountinfo_path == Path("/proc/self/mountinfo")
+
+    override = tmp_path / "synthetic-mountinfo"
+    monkeypatch.setenv("MOUNTINFO_PATH", str(override))
+    assert (
+        Settings(
+            _env_file=None,
+            auth_mode="none",
+            allow_unauthenticated=True,
+            host="127.0.0.1",
+            wishlist_db_path=wishlist,
+        ).mountinfo_path
+        == override
+    )
+
+
 @pytest.mark.parametrize(
     "overrides",
     [

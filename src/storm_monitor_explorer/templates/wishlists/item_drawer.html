@@ -1,0 +1,14 @@
+<div class="wishlist-item-drawer">
+  <h3>Price and availability history</h3>
+  {% include "partials/price_chart.html" %}
+  <h3>Observations</h3>
+  {% if observations_truncated %}<p role="status">Showing {{ observations|length }} of {{ observation_total }} observations.</p>{% endif %}
+  <nav aria-label="Observation pages">
+    {% if previous_url %}<a href="{{ previous_url }}" hx-get="{{ previous_url }}" hx-target="closest .wishlist-row-detail" hx-swap="innerHTML">Previous</a>{% endif %}
+    Page {{ page }} of {{ page_count }}
+    {% if next_url %}<a href="{{ next_url }}" hx-get="{{ next_url }}" hx-target="closest .wishlist-row-detail" hx-swap="innerHTML">Next</a>{% endif %}
+  </nav>
+  <div class="table-wrap"><table><caption>Retained item observations, newest first</caption><thead><tr><th scope="col">Time</th><th scope="col">Price</th><th scope="col">Available</th><th scope="col">Present</th></tr></thead><tbody>
+    {% for row in observations %}<tr><td><time datetime="{{ row.observed_at }}">{{ row.observed_at|local_dt }}</time></td><td>{{ row.price_cents|money }}</td><td>{{ row.available if row.available is not none else '—' }}</td><td>{{ row.present }}</td></tr>{% else %}<tr><td colspan="4">No observations retained.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>

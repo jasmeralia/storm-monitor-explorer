@@ -102,6 +102,8 @@ def test_adult_detail_has_htmx_target_and_plain_link_fallback(tmp_path) -> None:
     assert page_response.status_code == 200
     assert '<main id="main-content">' in page_response.text
     assert "Synthetic description" in page_response.text
+    assert "Subscription videos don't have a per-video price history." in page_response.text
+    assert "<svg" not in page_response.text
     fragment = client.get(
         "/videos/detail?site=Example+Subscription&item_id=https%3A%2F%2Fexample.test%2Fvideos%2Fsubscription-0001",
         headers={"HX-Request": "true"},
@@ -359,10 +361,18 @@ def test_adult_detail_chart_handles_zero_and_null_prices(tmp_path) -> None:
         "https%3A%2F%2Fexample.test%2Fvideo%2F3002-first-slug"
     )
     assert client.get(detail_url).status_code == 200
-    from storm_monitor_explorer import web
+    assert "USD 0.00" in client.get(detail_url).text
+    from storm_monitor_explorer.web.svg import compute_price_chart
 
-    chart_builder = getattr(web.routes_adult, "build_price_chart", lambda _rows: None)
-    assert chart_builder([{"price_cents": None}]) == ""
+    assert (
+        compute_price_chart(
+            [{"observed_at": "2026-01-01T00:00:00Z", "price_cents": None}],
+            currency="USD",
+            display_timezone="UTC",
+            source="video",
+        ).kind
+        == "empty"
+    )
 
 
 def test_adult_zero_price_discount_and_site_scoped_duplicate_match_design(tmp_path) -> None:
@@ -534,10 +544,28 @@ def test_adult_detail_caps_observations_with_visible_notice(tmp_path) -> None:
     )
     assert response.status_code == 200
     assert "Showing 500 of 501 observations." in response.text
-    assert ">501</td>" in response.text
-    assert ">2</td>" in response.text
-    assert ">1</td>" not in response.text
+    assert "Current USD 5.01" in response.text
+    assert "2025-01-01 00:00" in response.text
+    assert "$5.01</td>" in response.text
+    assert "$0.02</td>" in response.text
+    assert "$0.01</td>" not in response.text
     assert response.text.count("<tr>") == 501
+
+
+def test_video_chart_reports_unavailable_history_capability(tmp_path) -> None:
+    import sqlite3
+
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    with sqlite3.connect(adult) as connection:
+        connection.execute("DROP TABLE price_observations")
+    client = TestClient(create_app(make_settings(str(wishlist), str(adult))))
+    response = client.get(
+        "/videos/detail?site=Example+Purchase&item_id="
+        "https%3A%2F%2Fexample.test%2Fvideo%2F3002-first-slug"
+    )
+    assert response.status_code == 200
+    assert "Price history isn't available." in response.text
 
 
 def test_adult_detail_history_pages_are_newest_first_without_overlap(tmp_path) -> None:
@@ -571,12 +599,12 @@ def test_adult_detail_history_pages_are_newest_first_without_overlap(tmp_path) -
     second = client.get(url + "&page=2", headers={"HX-Request": "true"})
     assert first.status_code == second.status_code == 200
     assert "Showing 500 of 1001 observations." in first.text
-    assert ">1000</td>" in first.text
-    assert ">502</td>" in first.text
-    assert ">500</td>" not in first.text
-    assert ">500</td>" in second.text
-    assert ">1</td>" in second.text
-    assert ">501</td>" not in second.text
+    assert "$10.00</td>" in first.text
+    assert "$5.02</td>" in first.text
+    assert "$5.00</td>" not in first.text
+    assert "$5.00</td>" in second.text
+    assert "$0.01</td>" in second.text
+    assert "$5.01</td>" not in second.text
     assert "site=Example+Purchase" in second.text and "item_id=" in second.text
     assert "page=1" in second.text
 

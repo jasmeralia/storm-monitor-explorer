@@ -56,6 +56,25 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   white-space: nowrap;
   border: 0;
 }
+.price-chart-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.price-chart-interaction { position: relative; width: 100%; }
+.price-chart { display: block; width: 100%; min-width: 640px; max-width: 800px; height: auto; touch-action: pan-x pan-y; overflow: visible; }
+.price-chart-grid { stroke: var(--border); stroke-width: 1; }
+.price-chart-axis { stroke: var(--muted); stroke-width: 1; }
+.price-chart-label { fill: var(--muted); font-size: 10px; }
+.price-chart-axis-title { fill: var(--purple); font-size: 11px; }
+.price-chart-line { fill: none; stroke: var(--purple); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.price-chart-compare { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
+.price-chart-point { fill: var(--purple); stroke: var(--panel); stroke-width: 2; }
+.price-chart-point-hidden { opacity: 0; }
+.price-chart-unavailable { fill: var(--muted); opacity: .12; }
+.price-chart-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0; }
+.price-chart-tooltip { position: absolute; z-index: 2; padding: 5px 8px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; pointer-events: none; white-space: nowrap; }
+.price-chart-summary, .price-chart-note { color: var(--muted); }
+.wishlist-row-history { margin-top: 4px; font-size: 11px; }
+.wishlist-row-history summary { color: var(--muted); cursor: pointer; }
+.wishlist-row-detail { padding: 10px; background: var(--panel); border: 1px solid var(--border); }
+.wishlist-item-drawer h3 { margin: 8px 0 4px; }
 .site-header {
   display: flex;
   align-items: center;

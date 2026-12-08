@@ -27,6 +27,7 @@ from storm_monitor_explorer.web.params import (
     parse_adult_state,
 )
 from storm_monitor_explorer.web.presets import load_presets
+from storm_monitor_explorer.web.svg import PriceChart, compute_price_chart
 
 _NUMERIC_PRICE_SQL = (
     "(trim(price)<>'' AND trim(price) NOT GLOB '*[^0-9.]*' "
@@ -569,7 +570,7 @@ def adult_view(request: Request) -> HTMLResponse:
 def adult_detail(request: Request) -> HTMLResponse:
     """Load one video description, tags, and grouped price history fragment."""
     # This fragment combines optional metadata and optional price history.
-    # pylint: disable=too-many-locals
+    # pylint: disable=too-many-locals,too-many-statements
     source = _source(request)
     site_name = request.query_params.get("site", "")
     item_id = request.query_params.get("item_id", "")
@@ -582,13 +583,16 @@ def adult_detail(request: Request) -> HTMLResponse:
     description_sql = "description" if "description" in capabilities else "'' AS description"
     tags_sql = "tags" if "tags" in capabilities else "'[]' AS tags"
     video_id_sql = "video_id" if "pricing" in capabilities else "NULL AS video_id"
+    pricing_model_sql = "pricing_model" if "pricing" in capabilities else "NULL AS pricing_model"
+    checked_sql = "price_checked_at" if "pricing" in capabilities else "NULL AS price_checked_at"
     scanned_sql = (
         "last_scanned_at" if "scan_timestamps" in capabilities else "NULL AS last_scanned_at"
     )
 
     def fetch(database: Any) -> dict[str, Any] | None:
         item = database.execute(
-            f"SELECT title, {description_sql}, {tags_sql}, {video_id_sql}, {scanned_sql} "
+            f"SELECT title, {description_sql}, {tags_sql}, {video_id_sql}, {scanned_sql}, "
+            f"{pricing_model_sql}, {checked_sql} "
             "FROM seen_items "
             "WHERE site_name=? AND item_id=?",
             (site_name, item_id),
@@ -596,6 +600,7 @@ def adult_detail(request: Request) -> HTMLResponse:
         if item is None:
             return None
         prices: list[dict[str, Any]] = []
+        chart_prices: list[dict[str, Any]] = []
         total_prices = 0
         if "pricing" in capabilities and "price_history" in capabilities and item["video_id"]:
             total_prices = int(
@@ -619,6 +624,15 @@ def adult_detail(request: Request) -> HTMLResponse:
                 ).fetchall()
             ]
             prices = observed_prices
+            chart_prices = [
+                dict(row)
+                for row in database.execute(
+                    "SELECT observed_at, price_cents, list_price_cents, currency, id "
+                    "FROM price_observations WHERE site_name=? AND video_id=? "
+                    "ORDER BY observed_at ASC, id ASC",
+                    (site_name, item["video_id"]),
+                ).fetchall()
+            ]
             prices_truncated = total_prices > DETAIL_OBSERVATION_LIMIT
         else:
             prices_truncated = False
@@ -627,6 +641,7 @@ def adult_detail(request: Request) -> HTMLResponse:
         return {
             "item": item_data,
             "prices": prices,
+            "chart_prices": chart_prices,
             "prices_truncated": prices_truncated,
             "total_prices": total_prices,
         }
@@ -637,8 +652,28 @@ def adult_detail(request: Request) -> HTMLResponse:
     if result is None:
         raise HTTPException(status_code=404)
     prices = result["prices"]
-    chart = build_price_chart(prices)
-    chart_prices = [row for row in prices if row["price_cents"] is not None]
+    chart_prices = result.get("chart_prices", [])
+    currencies = {str(row.get("currency") or "USD") for row in chart_prices}
+    chart_currency = str(chart_prices[-1].get("currency") or "USD") if chart_prices else "USD"
+    mixed_note = (
+        f"Values are shown as {chart_currency}; this video's retained history includes "
+        "multiple currencies."
+        if len(currencies) > 1
+        else ""
+    )
+    if result["item"].get("pricing_model") == "subscription":
+        chart = PriceChart("subscription", chart_currency)
+    elif "price_history" not in capabilities:
+        chart = PriceChart("unavailable", chart_currency)
+    else:
+        chart = compute_price_chart(
+            chart_prices,
+            currency=chart_currency,
+            display_timezone=request.app.state.settings.display_timezone,
+            source="video",
+            price_checked_at=result["item"].get("price_checked_at"),
+            note=mixed_note,
+        )
     templates = cast(Jinja2Templates, request.app.state.templates)
     total_prices = result["total_prices"]
     page_count = max(1, (total_prices + DETAIL_OBSERVATION_LIMIT - 1) // DETAIL_OBSERVATION_LIMIT)
@@ -663,7 +698,6 @@ def adult_detail(request: Request) -> HTMLResponse:
         },
         notices=detail_notices,
         chart=chart,
-        has_chart_prices=bool(chart_prices),
     )
     template_name = (
         "adult/detail.html"
@@ -674,25 +708,6 @@ def adult_detail(request: Request) -> HTMLResponse:
         request,
         template_name,
         context,
-    )
-
-
-def build_price_chart(prices: list[dict[str, Any]]) -> str:
-    """Build a bounded SVG path, ignoring NULL and safely scaling zero prices."""
-    chart_prices = [row for row in prices if row.get("price_cents") is not None]
-    if not chart_prices:
-        return ""
-    maximum = max((int(row["price_cents"]) for row in chart_prices), default=0) or 1
-    path_parts = []
-    for index, row in enumerate(chart_prices):
-        x = f"{index * 100 / max(1, len(chart_prices) - 1):.1f}"
-        y = f"{90 - int(row['price_cents']) * 80 / maximum:.1f}"
-        path_parts.append(f"M{x},{y}" if index == 0 else f"H{x} V{y}")
-    return (
-        '<svg role="img" aria-label="Price history" viewBox="0 0 100 100" '
-        'xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" d="'
-        + " ".join(path_parts)
-        + '"/></svg>'
     )
 
 

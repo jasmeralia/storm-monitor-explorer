@@ -160,6 +160,13 @@ Considered and rejected:
    consistent snapshot. A progress-handler timeout guards the transaction.
 6. The route renders the full page, or only the table fragment when `HX-Request: true`.
 
+### 2.3 UI appearance
+
+The interface is dark only; there is no light-mode variant. Normal text uses `#e7eaf0` on the
+page and panel backgrounds, with at least 13.23:1 contrast on `#1d222c`. Muted labels use
+`#8b93a3` and have at least 5.16:1 contrast on that panel background. Both exceed the WCAG AA
+4.5:1 requirement for normal text.
+
 ---
 
 ## 3. Data access layer (shared)
@@ -1867,7 +1874,8 @@ it is blocked by odoo task 676** (§0), the dedicated DB directory.
   - CSV and JSON export with formula escaping,
   - saved-view presets,
   - an accessibility pass: keyboard-sortable headers, `aria-sort`, focus states, and
-    contrast in light and dark modes,
+    visible focus states, and a dark-only interface whose normal text meets the WCAG AA
+    contrast ratio of 4.5:1,
   - empty and error states,
   - README screenshots taken against fixture data only.
 - **Tests first (§9.0):**

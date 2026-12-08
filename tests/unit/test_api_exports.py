@@ -559,7 +559,7 @@ def test_primary_tabs_have_skip_link_and_accessible_sortable_tables(tmp_path) ->
                     assert header["aria-sort"] in {"ascending", "descending", "none"}
 
 
-def test_secondary_views_and_status_tables_are_accessible(tmp_path) -> None:
+def test_secondary_views_and_status_cards_are_accessible(tmp_path) -> None:
     wishlist = build_wishlist_db(tmp_path / "wishlist.db")
     trakt = build_trakt_db(tmp_path / "trakt.db")
     adult = build_adult_db(tmp_path / "adult" / "state.db")
@@ -571,10 +571,16 @@ def test_secondary_views_and_status_tables_are_accessible(tmp_path) -> None:
         "/trakt/alerts",
         "/status",
     ):
+        response = client.get(url, headers={"accept": "text/html"})
+        html = response.text
         parser = _AccessibilityParser()
-        parser.feed(client.get(url, headers={"accept": "text/html"}).text)
+        parser.feed(html)
         assert parser.heading_count == 1, url
-        assert parser.tables, url
+        assert (
+            parser.tables
+            if url != "/status"
+            else html.count('<article class="panel status-card">') == 3
+        ), url
         for table in parser.tables:
             assert table["caption"] is True, url
             for header in table["headers"]:

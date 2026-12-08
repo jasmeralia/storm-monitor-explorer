@@ -67,12 +67,19 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
 def login_page(
     token: str, error: str = "", root_path: str = "", next_path: str = ""
 ) -> HTMLResponse:
-    """Render a small escaped login form."""
+    """Render a small escaped login form using the shared stylesheet."""
     escaped_error = '<p role="alert">Invalid username or password.</p>' if error else ""
+    root = escape(root_path.rstrip("/"), quote=True)
+    stylesheet = escape(f"{root_path.rstrip('/')}/static/css/app.css", quote=True)
     return HTMLResponse(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Sign in</title>'
-        "<body><main><h1>Sign in</h1>"
-        f'{escaped_error}<form method="post" action="{root_path.rstrip("/")}/login">'
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<meta name="htmx-config" content=\'{"allowEval":false,"includeIndicatorStyles":false,'
+        '"historyCacheSize":0}\'>'
+        "<title>Sign in · Storm Monitor Explorer</title>"
+        f'<link rel="stylesheet" href="{stylesheet}"></head>'
+        '<body class="login-page"><main class="login-card"><h1>Sign in</h1>'
+        f'{escaped_error}<form class="login-form" method="post" action="{root}/login">'
         f'<input type="hidden" name="csrf_token" value="{token}">'
         f'<input type="hidden" name="next" value="{escape(next_path, quote=True)}">'
         '<label>Username <input name="username" autocomplete="username" required></label>'

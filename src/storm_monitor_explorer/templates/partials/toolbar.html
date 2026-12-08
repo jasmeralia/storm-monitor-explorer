@@ -1,3 +1,11 @@
+{% macro checkbox_dropdown(name, label, options, selected=[]) %}
+<details class="dd"><summary>{{ label }}{% if selected %} ({{ selected|length }}){% endif %}</summary>
+  <div class="dd-menu" aria-label="{{ label }} filters">
+    {% for value, option_label in options %}<label class="dd-option"><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> {{ option_label }}</label>{% endfor %}
+  </div>
+</details>
+{% endmacro %}
+
 {% macro wishlist_toolbar(root_path, state, results, settings, sort_urls) %}
 {% set more = namespace(active=0) %}
 {% if state.price_min %}{% set more.active = more.active + 1 %}{% endif %}

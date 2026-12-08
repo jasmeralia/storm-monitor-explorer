@@ -592,7 +592,10 @@ capability.
   (up/down).
 - Columns: Time (sortable, default desc), Wishlist (sortable), Item (sortable), Event
   (sortable), From (sortable), To (sortable), Change % (sortable, computed). Removed items
-  link to their history if observations exist.
+  link to their history if observations exist. Event badges retain a text label and use the
+  shared green, red, accent, and purple palette for added, removed, price, and availability
+  changes. The platform appears with each resolved wishlist name. All filters stay visible;
+  the Platform column hides at 1100px. Changes and Lists use the shared dense 25px row styling.
 
 **(c) Lists** (`/wishlists/lists`). One row per wishlist, unioning the DB's lists with the
 configured lists.
@@ -602,6 +605,8 @@ configured lists.
   rows get a badge and are never hidden), and Links.
 - Every column is sortable except Links. The default sort is Name ascending.
 - Clicking a count drills into the Items view with that list pre-filtered.
+- Unknown price and Oldest item columns hide below 820px. Count links preserve the list and
+  platform filters, and the list URL remains available from the Links column.
 
 **(d) Item detail** (`/wishlists/item?platform=&list=&id=`).
 - Current state, all links, and a price/availability chart from the complete retained observation
@@ -670,6 +675,12 @@ years, or artwork. That is why the table is a prerequisite.
 
 **(a) Watchlist prices** (`/trakt`).
 
+The Watchlist and Alerts views share a compact tab row linking to their existing routes.
+Search, type, quality, discount, price-below, status, and buyable filters are visible on the
+watchlist toolbar; less-used filters are under More. Alerts keeps search, type, quality,
+discount, and price-below visible, with its date range under More. Quality facets use
+checkbox dropdowns while keeping the `quality` query key.
+
 Filters:
 - `q`: substring match on `title`. A bare number also matches `trakt_id` or `tmdb_id`
   exactly.
@@ -701,6 +712,10 @@ Columns:
 | On watchlist for | Yes | Sort key `age`. Has the long-standing badge. **Default sort** (descending) otherwise, mirroring the wishlists tab: the longest-wanted titles come first. |
 | Last observed | Yes | Price observation time. |
 | Last alert | Yes | |
+
+At 1100px, Pre-drop price, Monitor sale, and Last alert hide on the watchlist, and Pre-drop
+hides on Alerts. At 820px, Last observed and Status hide on the watchlist. Sortable headers
+remain linked with their `aria-sort` state at every width.
 
 **(b) Alerts** (`/trakt/alerts`). `notification_log` joined to `watchlist_items` for
 titles, as a feed.

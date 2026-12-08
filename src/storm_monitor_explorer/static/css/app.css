@@ -191,6 +191,13 @@ th[aria-sort] a { text-decoration: none; }
 .thumbnail { width: 48px; height: 48px; object-fit: cover; border-radius: 5px; }
 .badge { display: inline-block; padding: 2px 7px; color: var(--purple); background: rgba(167, 154, 240, .13); border-radius: 999px; font-size: 11px; white-space: nowrap; }
 .badge-stale { color: var(--accent); background: var(--accent-soft); }
+.badge-event-added { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.badge-event-removed { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.badge-event-price_change { color: var(--accent); background: var(--accent-soft); }
+.badge-event-availability_change { color: var(--purple); background: color-mix(in srgb, var(--purple) 14%, transparent); }
+.view-tabs { display: flex; width: fit-content; gap: 2px; margin: 8px 0 12px; padding: 3px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.view-tabs a { padding: 5px 10px; color: var(--muted); border-radius: 5px; text-decoration: none; }
+.view-tabs a[aria-current="page"] { color: var(--text); background: var(--panel-2); }
 .empty { padding: 2rem; text-align: center; color: var(--muted); }
 .error-panel { border-color: var(--red); }
 .page-heading h1, h2 { margin: 0 0 12px; font-size: 17px; font-weight: 650; }
@@ -263,12 +270,13 @@ th[aria-sort] a { text-decoration: none; }
 .stale-summary { flex-basis: 100%; color: var(--muted); }
 .export-links { display: flex; gap: 8px; margin-left: auto; font-size: 11px; }
 .wishlist-table-wrap { max-height: 72vh; overflow: auto; overscroll-behavior: contain; }
-.wishlist-table { min-width: 950px; font-size: var(--row-font, 13px); }
-.wishlist-table th, .wishlist-table td { padding: 2px 7px; vertical-align: middle; }
-.wishlist-table thead { position: sticky; z-index: 2; top: 0; background: var(--panel); }
-.wishlist-table thead th { color: var(--muted); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
-.wishlist-table thead th a { color: inherit; }
-.wishlist-table thead th.sort-active, .wishlist-table thead th.sort-active a { color: var(--accent); }
+.wishlist-table, .dense-table { min-width: 950px; font-size: var(--row-font, 13px); }
+.wishlist-table th, .wishlist-table td, .dense-table th, .dense-table td { padding: 2px 7px; vertical-align: middle; }
+.wishlist-table thead, .dense-table thead { position: sticky; z-index: 2; top: 0; background: var(--panel); }
+.wishlist-table thead th, .dense-table thead th { color: var(--muted); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.wishlist-table thead th a, .dense-table thead th a { color: inherit; }
+.wishlist-table thead th.sort-active, .wishlist-table thead th.sort-active a,
+.dense-table thead th.sort-active, .dense-table thead th.sort-active a { color: var(--accent); }
 .wishlist-row { height: 25px; }
 .wishlist-row.sale-row { background: var(--accent-soft); }
 .wishlist-row.stale-row { color: var(--muted); }
@@ -294,9 +302,14 @@ th[aria-sort] a { text-decoration: none; }
 
 @media (max-width: 1100px) {
   .wishlist-table .col-format, .wishlist-table .col-reference, .legend-extra { display: none; }
+  .changes-table .col-platform,
+  .trakt-table .col-reference, .trakt-table .col-monitor-sale, .trakt-table .col-last-alert,
+  .trakt-alert-table .col-original-price { display: none; }
 }
 @media (max-width: 820px) {
   .wishlist-table .col-last-seen, .legend { display: none; }
+  .lists-table .col-unknown-price, .lists-table .col-oldest,
+  .trakt-table .col-observed, .trakt-table .col-status { display: none; }
   .wishlist-title { max-width: 220px; }
 }
 @media (max-width: 620px) {
@@ -306,6 +319,7 @@ th[aria-sort] a { text-decoration: none; }
   .toolbar-actions { width: 100%; }
   .toolbar-actions > * { flex: 1 1 auto; }
   .wishlist-table { min-width: 0; }
+  .dense-table { min-width: 950px; }
   .wishlist-table thead .col-format, .wishlist-table thead .col-reference,
   .wishlist-table thead .col-discount, .wishlist-table thead .col-available,
   .wishlist-table thead .col-age { display: none; }

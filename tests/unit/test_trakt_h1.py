@@ -37,7 +37,7 @@ def test_watchlist_filter_controls_preserve_url_values_and_notice_invalid_values
     assert 'name="year_min"' in response.text and 'value="2020"' in response.text
     assert 'name="q" value="Title 0001"' in response.text
     assert '<option value="movie" selected>' in response.text
-    assert '<option value="UHD" selected>' in response.text
+    assert 'type="checkbox" name="quality" value="UHD" checked' in response.text
     assert '<option value="20" selected>' in response.text
     assert '<option value="yes" selected>' in response.text
     assert '<option value="30" selected>' in response.text
@@ -134,7 +134,7 @@ def test_alert_filter_validation_and_own_drop_match_json_and_csv(tmp_path) -> No
     assert "Title 0001" in html.text
     assert "Title 0002" not in html.text
     assert '<option value="movie" selected>' in html.text
-    assert '<option value="UHD" selected>' in html.text
+    assert 'type="checkbox" name="quality" value="UHD" checked' in html.text
     assert '<option value="50" selected>' in html.text
     assert json_response.json()["total"] == 1
     assert "Title 0001" in csv_response.text
@@ -197,7 +197,12 @@ def test_watchlist_filter_url_and_form_state_for_each_filter(tmp_path) -> None:
     cases = (
         ("q=1001", 'name="q" value="1001"', 'name="q" value="1001"', "Title 0001"),
         ("type=movie", 'name="type"', 'option value="movie" selected', "Title 0001"),
-        ("quality=UHD", 'name="quality"', 'option value="UHD" selected', "Title 0001"),
+        (
+            "quality=UHD",
+            'name="quality"',
+            'type="checkbox" name="quality" value="UHD" checked',
+            "Title 0001",
+        ),
         ("discount_min=50", 'name="discount_min"', 'option value="50" selected', "Title 0001"),
         (
             "price_below=5",

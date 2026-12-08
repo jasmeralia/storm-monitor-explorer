@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import base64
 import logging
 import secrets
 import sqlite3
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -90,11 +91,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # pylint: disable=too-many-locals,too-many-statements
     app_settings = settings or Settings()
     configure_logging(app_settings.log_level, app_settings.log_format)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Warm wishlist maps before the first request is served."""
+        warm_wishlist_maps()
+        yield
+
     app = FastAPI(
         title="Storm Monitor Explorer",
         docs_url=None,
         redoc_url=None,
         dependencies=[Depends(require_usable_source)],
+        lifespan=lifespan,
     )
     app.state.settings = app_settings
     app.state.started_at = time.time()
@@ -152,8 +161,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 source.read_cached(key, operation)
             except Exception:  # pylint: disable=broad-except
                 logging.getLogger(__name__).exception("Wishlist %s warm-up failed", label)
-
-    app.add_event_handler("startup", warm_wishlist_maps)
 
     @app.exception_handler(SourceStatusError)
     async def source_status_error(request: Request, error: SourceStatusError) -> Response:
@@ -293,7 +300,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "SESSION_SECRET is not configured; generated a per-process key. "
             "Sessions will not survive restarts."
         )
-    session_secret = base64.b64decode(secret) if secret else secrets.token_bytes(32)
+    session_secret = secret if secret else secrets.token_urlsafe(32)
     app.add_middleware(AuthenticationMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(

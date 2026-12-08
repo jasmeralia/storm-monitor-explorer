@@ -7,9 +7,6 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
-from typing import Generic, TypeVar
-
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -38,7 +35,7 @@ def snapshot_token(path: str | Path, data_version: int = 0) -> SnapshotToken:
     )
 
 
-class SnapshotCache(Generic[T]):
+class SnapshotCache[T]:
     """Small bounded cache that drops values when their database token changes."""
 
     def __init__(self, ttl_seconds: int = 60, max_entries: int = 256) -> None:

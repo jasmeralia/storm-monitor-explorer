@@ -95,3 +95,9 @@ def test_login_stylesheet_precedes_form_and_is_served(tmp_path) -> None:
     stylesheet_response = client.get(stylesheet.group(1))
     assert stylesheet_response.status_code == 200
     assert "text/css" in stylesheet_response.headers["content-type"]
+
+
+def test_served_app_javascript_has_drawer_close_handler(tmp_path) -> None:
+    response = _client(tmp_path).get("/static/js/app.js")
+    assert response.status_code == 200
+    assert "data-close-detail" in response.text

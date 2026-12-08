@@ -27,7 +27,7 @@ from storm_monitor_explorer.web.params import PAGE_OPTIONS
 from storm_monitor_explorer.web.svg import PriceChart, compute_price_chart
 
 router = APIRouter()
-DETAIL_OBSERVATION_LIMIT = 500
+DETAIL_OBSERVATION_LIMIT = 100
 
 
 def _source(request: Request) -> SQLiteSource:

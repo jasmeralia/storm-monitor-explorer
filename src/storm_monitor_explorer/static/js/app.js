@@ -33,6 +33,12 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof HTMLElement)) return;
+  const closeButton = event.target.closest("[data-close-detail]");
+  if (closeButton) {
+    const detailRow = closeButton.closest("tr.wishlist-detail-row");
+    if (detailRow instanceof HTMLTableRowElement) detailRow.hidden = true;
+    return;
+  }
   const detailsLink = event.target.closest(".icon-button");
   if (detailsLink) {
     const detailRow = detailsLink.closest("tr")?.nextElementSibling;

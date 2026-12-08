@@ -14,16 +14,10 @@
   <header class="site-header">
     <a class="brand" href="{{ root_path }}/">Storm Monitor Explorer</a>
     {% include "partials/navigation.html" %}
-    {% if settings.auth_mode == 'password' %}
-    <form class="logout-form" method="post" action="{{ root_path }}/logout">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit">Log out</button>
-    </form>
-    {% endif %}
   </header>
   <main id="main-content">
+    {% if title in ['Home', 'Status', 'Account'] %}<h1 class="visually-hidden">{{ title }}</h1>{% endif %}
     {% block content %}{% endblock %}
   </main>
-  <footer>Read-only · {{ settings.app_version or 'development' }}</footer>
 </body>
 </html>

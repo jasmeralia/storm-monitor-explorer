@@ -4,6 +4,7 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_trakt_db, build_wishlist_db
+from tests.unit.html_helpers import has_sort_header, table_headers
 
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
@@ -404,3 +405,74 @@ def test_trakt_age_and_nondefault_pagination_match_applied_state(tmp_path) -> No
     ids_second = {row["trakt_id"] for row in second["items"]}
     assert len(ids_first) == 25 and len(ids_second) == 3
     assert ids_first.isdisjoint(ids_second)
+
+
+def test_trakt_views_have_switch_visible_filters_hidden_columns_and_sort_links(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlists.db")
+    trakt = build_trakt_db(tmp_path / "trakt.db")
+    client = TestClient(create_app(make_settings(str(wishlist), str(trakt))))
+
+    watchlist = client.get("/trakt?sort=title&dir=asc")
+    assert watchlist.status_code == 200
+    for url in ('href="/trakt"', 'href="/trakt/alerts"'):
+        assert url in watchlist.text
+    for column in (
+        "col-reference",
+        "col-monitor-sale",
+        "col-last-alert",
+        "col-observed",
+        "col-status",
+    ):
+        assert f'class="{column}"' in watchlist.text
+    for name in ("q", "type", "quality", "discount_min", "price_below", "status", "buyable"):
+        assert f'name="{name}"' in watchlist.text
+    visible_end = watchlist.text.index('class="toolbar-more"')
+    for name in ("q", "type", "quality", "discount_min", "price_below", "status", "buyable"):
+        assert watchlist.text.index(f'name="{name}"') < visible_end
+    assert watchlist.text.index('name="price_min"') > visible_end
+    assert has_sort_header(watchlist.text, "Title", "ascending")
+    assert has_sort_header(watchlist.text, "Price", "none")
+    assert all(
+        attrs.get("aria-sort") in {"ascending", "descending", "none"} and href
+        for attrs, _, href in table_headers(watchlist.text)
+        if attrs.get("scope") == "col" and "aria-sort" in attrs
+    )
+
+    alerts = client.get("/trakt/alerts?sort=title&dir=desc")
+    assert alerts.status_code == 200
+    assert 'href="/trakt"' in alerts.text and 'href="/trakt/alerts"' in alerts.text
+    for column in ("col-original-price",):
+        assert f'class="{column}"' in alerts.text
+    for name in ("q", "type", "quality", "discount_min", "price_below"):
+        assert f'name="{name}"' in alerts.text
+    assert has_sort_header(alerts.text, "Title", "descending")
+    assert has_sort_header(alerts.text, "Time", "none")
+    assert all(
+        attrs.get("aria-sort") in {"ascending", "descending", "none"} and href
+        for attrs, _, href in table_headers(alerts.text)
+        if attrs.get("scope") == "col" and "aria-sort" in attrs
+    )
+
+
+def test_trakt_saved_view_preset_still_applies_to_watchlist(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlists.db")
+    trakt = build_trakt_db(tmp_path / "trakt.db")
+    preset_path = tmp_path / "saved-views.yaml"
+    preset_path.write_text(
+        "- tab: trakt\n  name: By title\n  query: {sort: title, dir: asc}\n",
+        encoding="utf-8",
+    )
+    settings = Settings(
+        _env_file=None,
+        auth_mode="none",
+        allow_unauthenticated=True,
+        host="127.0.0.1",
+        wishlist_db_path=str(wishlist),
+        trakt_db_path=str(trakt),
+        saved_views_path=preset_path,
+    )
+    client = TestClient(create_app(settings))
+    response = client.get("/trakt")
+    assert 'href="/trakt?sort=title&amp;dir=asc"' in response.text
+    preset = client.get("/trakt?sort=title&dir=asc")
+    assert "Title 0001" in preset.text and has_sort_header(preset.text, "Title", "ascending")

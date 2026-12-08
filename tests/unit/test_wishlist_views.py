@@ -7,7 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_trakt_db, build_wishlist_db
-from tests.unit.html_helpers import table_headers
+from tests.unit.html_helpers import has_sort_header, table_headers
 
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
@@ -721,7 +721,7 @@ def test_changes_sort_defaults_forms_and_busy_stale_notice(tmp_path) -> None:
     selected = client.get(
         "/wishlists/changes?type=price_change&direction=down&sort=to&dir=desc"
     ).text
-    assert '<option value="price_change" selected>' in selected
+    assert 'type="checkbox" name="type" value="price_change" checked' in selected
     assert '<option value="down" selected>' in selected
     lists = client.get("/wishlists/lists?sort=platform&dir=desc")
     assert 'name="sort" value="platform"' in lists.text
@@ -1577,10 +1577,10 @@ def test_changes_platform_list_facets_money_and_resolved_wishlist_name(tmp_path)
     client = TestClient(create_app(settings_for(str(database), wishlist_config_path=config_path)))
     filtered = client.get("/wishlists/changes?platform=example_store&list=LIST0001")
     assert filtered.status_code == 200
-    assert 'name="platform"' in filtered.text and 'value="example_store" selected' in filtered.text
-    assert 'name="list"' in filtered.text and 'value="LIST0001" selected' in filtered.text
+    assert 'type="checkbox" name="platform" value="example_store" checked' in filtered.text
+    assert 'type="checkbox" name="list" value="LIST0001" checked' in filtered.text
     assert "Readable list" in filtered.text
-    assert 'value="LIST0001" selected>example_store · Readable list</option>' in filtered.text
+    assert "example_store · Readable list" in filtered.text
     assert "https://example.test/person/placeholder" not in filtered.text
     assert "$12.00" in filtered.text or "$10.00" in filtered.text
     assert "LIST0002" not in filtered.text
@@ -1667,3 +1667,66 @@ def test_display_timestamps_use_configured_zone_and_invalid_values_render_dash(t
     filter_fn = client.app.state.templates.env.filters["local_dt"]
     assert filter_fn("2026-01-15T12:00:00+00:00") == "2026-01-15 04:00 PST"
     assert filter_fn("bad timestamp") == "—"
+
+
+def test_changes_screen_has_labeled_event_badges_filters_columns_and_sorts(tmp_path) -> None:
+    import sqlite3
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO events (ts,platform,wishlist_id,event_type,item_id,name) "
+            "VALUES ('2026-12-03T00:00:00Z','example_store','LIST0001',?,?,?)",
+            [
+                (kind, f"ITEM-{kind}", f"{kind} sample")
+                for kind in ("added", "removed", "availability_change")
+            ],
+        )
+    client = TestClient(create_app(settings_for(str(database))))
+    response = client.get("/wishlists/changes?sort=event&dir=asc")
+    assert response.status_code == 200
+    html = response.text
+    for label in ("Added", "Removed", "Price change", "Availability change"):
+        assert f">{label}</span>" in html
+    assert 'class="col-platform"' in html
+    assert 'class="toolbar-visible"' in html
+    assert 'class="toolbar-more"' not in html
+    for name in (
+        "q",
+        "type",
+        "platform",
+        "list",
+        "direction",
+        "date_after",
+        "date_before",
+        "change_min",
+        "change_max",
+    ):
+        assert f'name="{name}"' in html
+    assert has_sort_header(html, "Event", "ascending")
+    assert has_sort_header(html, "Time", "none")
+    assert all(
+        attrs.get("aria-sort") in {"ascending", "descending", "none"} and href
+        for attrs, _, href in table_headers(html)
+        if attrs.get("scope") == "col" and "aria-sort" in attrs
+    )
+    assert "example_store · example_store:LIST0001" in html
+
+
+def test_lists_screen_hides_secondary_columns_and_keeps_sortable_drilldowns(tmp_path) -> None:
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    client = TestClient(create_app(settings_for(str(database))))
+    response = client.get("/wishlists/lists?sort=items&dir=desc")
+    html = response.text
+    assert response.status_code == 200
+    assert 'class="col-unknown-price"' in html
+    assert 'class="col-oldest"' in html
+    assert has_sort_header(html, "Items", "descending")
+    assert has_sort_header(html, "Unknown price", "none")
+    assert all(
+        attrs.get("aria-sort") in {"ascending", "descending", "none"} and href
+        for attrs, _, href in table_headers(html)
+        if attrs.get("scope") == "col" and "aria-sort" in attrs
+    )
+    assert 'href="/wishlists?platform=example_store&amp;list=LIST0001&amp;available=yes"' in html
+    assert "Open list" in html

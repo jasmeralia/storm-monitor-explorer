@@ -81,9 +81,10 @@ file at `ENV_FILE`. Secrets are commented out in `.env.example`.
 | `ADULT_SHOW_THUMBNAILS` | `false` | Adult thumbnails; off by default. |
 | `ADULT_SALE_LOOKBACK_DAYS` | `90` | Adult price-reference window. |
 | `ADULT_PRICE_STALE_AFTER_HOURS` | `168` | Adult per-video price freshness threshold. |
-| `AUTH_MODE` | `password` | `password` or local-only `none`; `proxy` is reserved and rejected. |
+| `AUTH_MODE` | `password` | `password` or `none`; `proxy` is reserved and rejected. |
 | `AUTH_USERNAME` | `admin` | Single login username. |
 | `AUTH_PASSWORD_HASH` | unset | Required Argon2id PHC string in password mode. |
+| `AUTH_PASSWORD_STATE_PATH` | unset | Persistent file for password changes in the Account page. `.env.example` sets a local path; in Docker, mount its parent directory writable and point this at the mounted path. |
 | `SESSION_SECRET` | unset | Required base64 secret of at least 32 random bytes. |
 | `SESSION_MAX_AGE_HOURS` | `168` | Absolute session lifetime from login, even while the session is in use. |
 | `COOKIE_SECURE` | `true` | Secure cookie flag; disable only for local HTTP. |
@@ -91,7 +92,8 @@ file at `ENV_FILE`. Secrets are commented out in `.env.example`.
 | `LOGIN_GLOBAL_RATE_LIMIT` | `30` | Application-wide failed-login ceiling in the same window as `LOGIN_RATE_LIMIT`. Higher values reduce lockout risk but allow more concurrent guessing. |
 | `AUTH_PROXY_HEADER` | `Remote-User` | Reserved for future proxy authentication. |
 | `AUTH_PROXY_TRUSTED_IPS` | unset | Reserved for future proxy authentication. |
-| `ALLOW_UNAUTHENTICATED` | `false` | Required with `AUTH_MODE=none` and loopback `HOST`. |
+| `ALLOW_UNAUTHENTICATED` | `false` | Required with `AUTH_MODE=none`. |
+| `ALLOW_UNAUTHENTICATED_REMOTE` | `false` | Also required to use `AUTH_MODE=none` on a non-loopback bind. Use only behind a restricted reverse proxy; never publish the app port directly. |
 | `HEALTH_DETAIL_PUBLIC` | `false` | Reserved detailed public readiness option. |
 
 The wishlist source expects its current-state `items` table; event and observation tables enable
@@ -120,7 +122,7 @@ apostrophe, including title, performer, and tag fields.
 The JSON API accepts the same query parameters as its HTML view. Repeated facet parameters may
 be supplied more than once. The supported parameters are:
 
-- Wishlist items: `q`, `q_in`, `platform`, `list`, `price_below`, `price_min`, `price_known`,
+- Wishlist items: `q`, `q_in`, `platform`, `owner`, `list`, `price_below`, `price_min`, `price_known`,
   `discount_min`, `sale_basis`, `available`, `format`, `age_min`, `age_max`, `long_standing`,
   `freshness`, `added_after`, `added_before`, `seen_after`, `changed_within`, `sort`, `dir`,
   `page`, and `per_page`.
@@ -138,9 +140,10 @@ be supplied more than once. The supported parameters are:
   `page`, and `per_page`.
 
 Invalid values are ignored with a notice. The API's `applied` object contains accepted canonical
-values, omitting defaults where appropriate. Unauthenticated requests receive `401` JSON; source
-gate failures return a structured `error` object and the same status as the corresponding HTML
-view. `/api/v1/status` returns readiness data.
+values, omitting defaults where appropriate. In password mode, unauthenticated requests receive
+`401` JSON; in `AUTH_MODE=none`, routes are available to any client that can reach the app.
+Source gate failures return a structured `error` object and the same status as the corresponding
+HTML view. `/api/v1/status` returns readiness data.
 
 | Export | Stable CSV/JSON row columns |
 |---|---|
@@ -178,10 +181,20 @@ links use `ADULT_TAB_SLUG`, and all preset links honor `ROOT_PATH`.
 
 ## Security and operations
 
-Use the built-in password login behind a TLS reverse proxy with an IP allow-list. The app sets
-session cookies `HttpOnly`, `Secure`, and `SameSite=Strict`, checks CSRF on login/logout, limits
-login attempts, sends a restrictive CSP and noindex headers, and validates URL schemes before
-rendering scraped links. `/healthz` is public liveness only; `/status` is authenticated.
+Password login is enabled by default. The Account page lets the signed-in user change the
+password; the new Argon2id verifier is stored in `AUTH_PASSWORD_STATE_PATH`, and other sessions
+are invalidated. In Docker, mount the parent directory as a writable persistent volume while
+keeping monitor database mounts read-only.
+
+For a deployment whose reverse proxy already restricts access, auth can be disabled with
+`AUTH_MODE=none` and `ALLOW_UNAUTHENTICATED=true`. On a non-loopback bind, also set
+`ALLOW_UNAUTHENTICATED_REMOTE=true`. Keep the service reachable only through the restricted
+proxy network and never publish its port directly.
+
+In password mode, the app sets session cookies `HttpOnly`, `Secure`, and `SameSite=Strict`, checks
+CSRF on login/logout/password change, limits login attempts, sends a restrictive CSP and noindex
+headers, and validates URL schemes before rendering scraped links. `/healthz` is public liveness;
+`/status` requires login only when password mode is enabled.
 
 The container runs as a non-root user, uses a read-only root filesystem with `/tmp` tmpfs, drops
 capabilities, and needs no outbound network access. All monitor DB mounts in Compose are `:ro`.

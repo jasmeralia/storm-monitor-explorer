@@ -39,6 +39,8 @@ footer { max-width: 1440px; margin: auto; padding: 1rem 1.25rem; color: var(--mu
 .filters, .error-panel { background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
 .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .9rem; }
 .filter-grid > label { min-width: 0; }
+.account-form { display: grid; gap: .8rem; max-width: 32rem; }
+.account-form button { justify-self: start; }
 .input-prefix { min-width: 0; }
 .input-prefix input { width: 100%; min-width: 0; }
 label { display: grid; gap: .25rem; font-weight: 600; }

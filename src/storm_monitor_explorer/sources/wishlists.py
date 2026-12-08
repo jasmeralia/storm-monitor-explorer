@@ -418,6 +418,17 @@ def wishlist_items_page(
             for row in database.execute(f'PRAGMA table_info("{quoted}")')
         }
     item_columns = tables.get("items", {})
+    list_names = (
+        reference_map if reference_map is not None else wishlist_reference_map(database, resolver)
+    )
+    owners = sorted(
+        {
+            name.split(" - ", maxsplit=1)[0]
+            for _, _, name in list_names
+            if " - " in name and name.split(" - ", maxsplit=1)[0]
+        },
+        key=str.casefold,
+    )
     age_join, lower_bound_expr, no_history, age_cte, age_cte_params = _age_join(tables, age_map)
     now_utc = parse_utc(now)
     now_text = now_utc.isoformat()
@@ -461,6 +472,20 @@ def wishlist_items_page(
         builder.add_in("i.platform", state.platform)
     if state.lists:
         builder.add_in("i.wishlist_id", state.lists)
+    if state.owner:
+        owner_pairs = [
+            (platform, identifier)
+            for platform, identifier, name in list_names
+            if " - " in name and name.split(" - ", maxsplit=1)[0] == state.owner
+        ]
+        if owner_pairs:
+            clauses = " OR ".join("(i.platform = ? AND i.wishlist_id = ?)" for _ in owner_pairs)
+            builder.add_clause(
+                f"({clauses})",
+                tuple(value for pair in owner_pairs for value in pair),
+            )
+        else:
+            builder.add_clause("0")
     if state.available == "yes":
         builder.add_clause("i.available = ?", (1,))
     elif state.available == "no":
@@ -515,9 +540,6 @@ def wishlist_items_page(
     elif state.freshness == "fresh":
         builder.add_clause(f"NOT {stale_expr}", (stale_cutoff,))
 
-    list_names = (
-        reference_map if reference_map is not None else wishlist_reference_map(database, resolver)
-    )
     case_parts = ["CASE"]
     case_params: list[object] = []
     for platform, identifier, name in list_names:
@@ -637,6 +659,7 @@ def wishlist_items_page(
         "per_page": state.per_page,
         "platforms": platforms,
         "lists": list_names,
+        "owners": owners,
         "formats": formats,
         "stale_rows": int(stale_count),
         "stale_lists": int(stale_list_count),

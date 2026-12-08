@@ -8,4 +8,5 @@
   {% if sources.get('trakt') %}<a href="{{ root_path }}/trakt" {% if current == '/trakt' %}aria-current="page"{% endif %}>Trakt</a>{% endif %}
   {% if sources.get('adult') and settings %}<a href="{{ root_path }}/{{ settings.adult_tab_slug }}" {% if current == '/' + settings.adult_tab_slug %}aria-current="page"{% endif %}>{{ settings.adult_tab_label }}</a>{% endif %}
   <a href="{{ root_path }}/status" {% if current == '/status' %}aria-current="page"{% endif %}>Status</a>
+  {% if settings is defined and settings.auth_mode == 'password' %}<a href="{{ root_path }}/account" {% if current == '/account' %}aria-current="page"{% endif %}>Account</a>{% endif %}
 </nav>

@@ -25,7 +25,9 @@ from storm_monitor_explorer.db.mounts import has_hot_rollback_journal
 from storm_monitor_explorer.logging import RequestLoggingMiddleware, configure_logging
 from storm_monitor_explorer.security.auth import (
     AuthenticationMiddleware,
+    get_account,
     get_login,
+    post_change_password,
     post_login,
     post_logout,
 )
@@ -335,6 +337,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/logout")
     async def logout(request: Request) -> Response:
         return await post_logout(request)
+
+    @app.get("/account", response_class=HTMLResponse)
+    async def account(request: Request) -> Response:
+        return await get_account(request)
+
+    @app.post("/account/password")
+    async def change_account_password(request: Request) -> Response:
+        return await post_change_password(request)
 
     @app.get("/")
     async def index(request: Request) -> HTMLResponse:

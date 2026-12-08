@@ -102,6 +102,9 @@ until available, their controls explain that price tracking is unavailable.
 ## Price history charts
 
 Wishlist item details and row drawers chart all retained item observations, while their tables remain paginated.
+The Wishlist Items page has a compact filter toolbar with visible common controls and a disclosure
+for less-used filters. Its dense, responsive result rows preserve shareable query parameters,
+support adjustable text size, and load item facts and price history into an inline detail row.
 Per-video purchase details chart the complete change-only price history and extend the last step
 to the latest price check when that timestamp is available. Both charts use accessible,
 server-rendered SVG with keyboard and pointer/touch inspection. A single priced observation is

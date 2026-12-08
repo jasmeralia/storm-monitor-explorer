@@ -1,4 +1,14 @@
 <div class="wishlist-item-drawer">
+  <dl class="drawer-facts">
+    <div><dt>Platform</dt><dd>{{ item.platform }}</dd></div>
+    <div><dt>Wishlist</dt><dd>{{ item.wishlist_id }}</dd></div>
+    <div><dt>Item ID</dt><dd>{{ item.item_id }}</dd></div>
+    <div><dt>Availability</dt><dd>{{ 'Yes' if item.available else 'No' }}</dd></div>
+    <div><dt>Price</dt><dd>{% if item.price_cents and item.price_cents > 0 %}{{ item.currency }} {{ '%.2f'|format(item.price_cents / 100) }}{% else %}Unknown{% endif %}</dd></div>
+    <div><dt>Last seen</dt><dd><time datetime="{{ item.last_seen }}">{{ item.last_seen|local_dt }}</time></dd></div>
+    {% if product_url_safe %}<div><dt>Product</dt><dd><a href="{{ product_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Open item page</a></dd></div>{% endif %}
+    {% if wishlist_url_safe %}<div><dt>Wishlist</dt><dd><a href="{{ wishlist_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Open wishlist</a></dd></div>{% endif %}
+  </dl>
   <h3>Price and availability history</h3>
   {% include "partials/price_chart.html" %}
   <h3>Observations</h3>

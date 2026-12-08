@@ -1,100 +1,45 @@
-{% for notice in results.notices %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}
-{% if presets %}<nav class="presets" aria-label="Saved view presets">{% for preset in presets %}<a class="button" href="{{ preset.url }}">{{ preset.name }}</a>{% endfor %}</nav>{% endif %}
-<form class="filters" method="get" action="{{ root_path }}/wishlists"
-      hx-get="{{ root_path }}/wishlists" hx-target="#wishlist-results" hx-push-url="true">
-  <div class="filter-grid">
-    <input type="hidden" name="sort" value="{{ state.sort }}">
-    <input type="hidden" name="dir" value="{{ state.direction }}">
-    <label>Search
-      <input type="search" name="q" value="{{ state.q }}" placeholder="Item name">
-    </label>
-    <label class="check-label"><input type="checkbox" name="q_in" value="url" {% if state.q_in_url %}checked{% endif %}> Search URLs and IDs</label>
-    <label>Platform
-      <select name="platform" multiple size="3">
-        {% for platform in results.platforms %}<option value="{{ platform }}" {% if platform in state.platform %}selected{% endif %}>{{ platform }}</option>{% endfor %}
-      </select>
-    </label>
-    {% if results.owners %}
-    <label>Owner
-      <select name="owner"><option value="">All owners</option>{% for owner in results.owners %}<option value="{{ owner }}" {% if owner == state.owner %}selected{% endif %}>{{ owner }}</option>{% endfor %}</select>
-    </label>
-    {% endif %}
-    <label>Wishlist
-      <select name="list" multiple size="4">
-        {% for platform, identifier, name in results.lists %}<option value="{{ identifier }}" {% if identifier in state.lists %}selected{% endif %}>{{ platform }} · {{ name }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Price below
-      <span class="input-prefix"><span>$</span><input name="price_below" inputmode="decimal" value="{{ state.price_below }}"></span>
-    </label>
-    <label>Price at least
-      <span class="input-prefix"><span>$</span><input name="price_min" inputmode="decimal" value="{{ state.price_min }}"></span>
-    </label>
-    <label>Price known
-      <select name="price_known"><option value="any" {% if state.price_known == 'any' %}selected{% endif %}>Any</option><option value="known" {% if state.price_known == 'known' %}selected{% endif %}>Known</option><option value="unknown" {% if state.price_known == 'unknown' %}selected{% endif %}>Unknown</option></select>
-    </label>
-    <label>Discount at least
-      <select name="discount_min"><option value="">All</option><option value="0" {% if state.discount_min == 0 %}selected{% endif %}>Any discount</option>{% for value in (5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90) %}<option value="{{ value }}" {% if state.discount_min == value %}selected{% endif %}>{{ value }}% or more</option>{% endfor %}</select>
-    </label>
-    <label>Availability
-      <select name="available"><option value="any" {% if state.available == 'any' %}selected{% endif %}>Any</option><option value="yes" {% if state.available == 'yes' %}selected{% endif %}>Available</option><option value="no" {% if state.available == 'no' %}selected{% endif %}>Unavailable</option></select>
-    </label>
-    {% if results.formats %}
-    <label>Format / size
-      <select name="format" multiple size="3">{% for value in results.formats %}<option value="{{ value }}" {% if value in state.formats %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-    </label>
-    {% endif %}
-    <label>On list at least
-      <select name="age_min"><option value="">Any age</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if state.age_min == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select>
-    </label>
-    <label>On list at most
-      <select name="age_max"><option value="">Any age</option>{% for value in (7,14,30,60,90,180,365,730) %}<option value="{{ value }}" {% if state.age_max == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select>
-    </label>
-    <label>Freshness
-      <select name="freshness"><option value="all" {% if state.freshness == 'all' %}selected{% endif %}>All lists</option><option value="fresh" {% if state.freshness == 'fresh' %}selected{% endif %}>Fresh</option><option value="stale" {% if state.freshness == 'stale' %}selected{% endif %}>Stale</option></select>
-    </label>
-    <label>Added after <input type="date" name="added_after" value="{{ state.added_after }}"></label>
-    <label>Added before <input type="date" name="added_before" value="{{ state.added_before }}"></label>
-    <label>Seen after <input type="date" name="seen_after" value="{{ state.seen_after }}"></label>
-    <label>Changed within days <input type="number" min="1" max="3650" name="changed_within" value="{{ state.changed_within or '' }}"></label>
-    <label>Rows per page
-      <select name="per_page">{% for value in (25,50,100,250) if value <= settings.max_page_size %}<option value="{{ value }}" {% if state.per_page == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-    </label>
-  </div>
-  <div class="filter-actions"><button type="submit">Apply filters</button><a href="{{ root_path }}/wishlists">Clear</a><button type="button" data-copy-link>Copy link</button></div>
-</form>
-{% if results.stale_rows %}<p class="stale-summary">{{ results.stale_rows }} rows from {{ results.stale_lists }} stale lists match this view. Stale rows remain visible.</p>{% endif %}
-<div class="table-wrap">
-<table>
-  <caption>{{ results.total }} items</caption>
+{% from "partials/toolbar.html" import wishlist_toolbar %}
+{{ wishlist_toolbar(root_path, state, results, settings, sort_urls) }}
+<div class="result-toolbar">
+  <p class="result-count" role="status">{{ results.total }} items</p>
+  {% if presets %}<nav class="presets" aria-label="Saved view presets">{% for preset in presets %}<a class="button button-secondary" href="{{ preset.url }}">{{ preset.name }}</a>{% endfor %}</nav>{% endif %}
+  <div class="legend" aria-label="Row legend"><span><i class="legend-sale" aria-hidden="true"></i> Sale</span><span><i class="badge badge-stale">S</i> Stale</span><span class="legend-extra"><i class="badge">Long-standing</i></span></div>
+  <div class="notices">{% for notice in results.notices %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}</div>
+  {% if results.stale_rows %}<p class="stale-summary">{{ results.stale_rows }} rows from {{ results.stale_lists }} stale lists match this view. Stale rows remain visible.</p>{% endif %}
+  <nav class="export-links" aria-label="Export results"><a href="{{ root_path }}/wishlists/items.csv{% if query_string %}?{{ query_string }}{% endif %}">CSV</a><a href="{{ root_path }}/wishlists/items.json{% if query_string %}?{{ query_string }}{% endif %}">JSON</a></nav>
+</div>
+<div class="table-wrap wishlist-table-wrap">
+<table class="wishlist-table">
+  <caption class="visually-hidden">{{ results.total }} wishlist items</caption>
   <thead><tr>
-    {% if settings.show_thumbnails %}<th scope="col">Image</th>{% endif %}
+    {% if settings.show_thumbnails %}<th class="col-image" scope="col">Image</th>{% endif %}
     {% for key, label in [('name','Name'),('wishlist','Wishlist'),('platform','Platform'),('format','Format / size'),('price','Price'),('reference','Reference'),('discount','Discount %'),('available','Available'),('age','On list for'),('last_seen','Last seen')] %}
       {% set current = state.sort == key %}
-      <th scope="col" {% if current %}aria-sort="{{ 'ascending' if state.direction == 'asc' else 'descending' }}"{% else %}aria-sort="none"{% endif %}>
+      <th class="col-{{ key }}{% if current %} sort-active{% endif %}" scope="col" {% if current %}aria-sort="{{ 'ascending' if state.direction == 'asc' else 'descending' }}"{% else %}aria-sort="none"{% endif %}>
         <a href="{{ sort_urls[key] }}" hx-get="{{ sort_urls[key] }}" hx-target="#wishlist-results" hx-push-url="true">{{ label }}</a>
       </th>
     {% endfor %}
-    <th scope="col">Links</th>
+    <th class="col-links" scope="col">Links</th>
   </tr></thead>
   <tbody>
   {% for item in results['items'] %}
-    <tr>
-      {% if settings.show_thumbnails %}<td>{% if item.image_url_safe %}<img class="thumbnail" src="{{ item.image_url_safe }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}</td>{% endif %}
-      <th scope="row"><a href="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}">{{ item.name }}</a><details class="wishlist-row-history" hx-get="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}" hx-trigger="toggle once" hx-target="find .wishlist-row-detail"><summary>History</summary><div class="wishlist-row-detail">Open to load price history.</div></details></th>
-      <td>{% if item.wishlist_url %}<a href="{{ item.wishlist_url }}" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ item.wishlist_name }}</a>{% else %}{{ item.wishlist_name }}{% endif %}</td>
-      <td>{{ item.platform }}</td>
-      <td>{{ item.binding or '—' }}</td>
-      <td>{% if item.known_price_cents is not none %}{{ item.currency }} {{ '%.2f'|format(item.known_price_cents / 100) }}{% else %}<span class="muted">Unknown</span>{% endif %}</td>
-      <td>{% if item.reference_cents is not none %}{{ item.currency }} {{ '%.2f'|format(item.reference_cents / 100) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td>{% if item.discount_pct is not none %}<span title="vs {{ item.sale_basis|replace('_', ' ') }}">{{ '%.0f'|format(item.discount_pct) }}% · {{ item.sale_basis|replace('_', ' ') }}</span>{% elif history_available %}<span class="muted">No reference price above current</span>{% else %}<span class="muted">Insufficient history</span>{% endif %}</td>
-      <td>{{ 'Yes' if item.available else 'No' }}</td>
-      <td><time datetime="{{ item.original_first_seen }}" title="{{ item.original_first_seen|local_dt }}">{{ item.age_display }}</time>{% if item.long_standing %} <span class="badge">Long-standing</span>{% endif %}</td>
-      <td><time datetime="{{ item.last_seen }}">{{ item.last_seen|local_dt }}</time>{% if item.stale %} <span class="badge badge-stale">Stale</span>{% endif %}</td>
-      <td>{% if item.product_url_safe %}<a href="{{ item.product_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Item</a>{% else %}—{% endif %}</td>
+    <tr class="wishlist-row{% if item.discount_pct is not none %} sale-row{% endif %}{% if item.stale %} stale-row{% endif %}">
+      {% if settings.show_thumbnails %}<td class="col-image">{% if item.image_url_safe %}<img class="thumbnail" src="{{ item.image_url_safe }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}</td>{% endif %}
+      <th class="col-name" scope="row"><span class="wishlist-title">{{ item.name }}</span></th>
+      <td class="col-wishlist">{% if item.wishlist_url %}<a class="wishlist-name {{ item.wishlist_name|wishlist_hue }}" href="{{ item.wishlist_url }}" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ item.wishlist_name }}</a>{% else %}<span class="wishlist-name {{ item.wishlist_name|wishlist_hue }}">{{ item.wishlist_name }}</span>{% endif %}</td>
+      <td class="col-platform"><span class="platform-badge" title="{{ item.platform }}">{{ item.platform[:2]|upper }}</span></td>
+      <td class="col-format">{{ item.binding or '—' }}</td>
+      <td class="col-price">{% if item.known_price_cents is not none %}{{ item.currency }} {{ '%.2f'|format(item.known_price_cents / 100) }}{% else %}<span class="muted">Unknown</span>{% endif %}</td>
+      <td class="col-reference">{% if item.reference_cents is not none %}{{ item.currency }} {{ '%.2f'|format(item.reference_cents / 100) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="col-discount">{% if item.discount_pct is not none %}<span title="vs {{ item.sale_basis|replace('_', ' ') }}">{{ '%.0f'|format(item.discount_pct) }}% · {{ item.sale_basis|replace('_', ' ') }}</span>{% elif history_available %}<span class="muted">No reference price above current</span>{% else %}<span class="muted">Insufficient history</span>{% endif %}</td>
+      <td class="col-available">{{ 'Yes' if item.available else 'No' }}</td>
+      <td class="col-age"><time datetime="{{ item.original_first_seen }}" title="{{ item.original_first_seen|local_dt }}">{{ item.age_display }}</time>{% if item.long_standing %} <span class="badge">Long-standing</span>{% endif %}</td>
+      <td class="col-last-seen"><time datetime="{{ item.last_seen }}">{{ item.last_seen|local_dt }}</time>{% if item.stale %} <span class="badge badge-stale">Stale</span>{% endif %}</td>
+      <td class="col-links">{% if item.product_url_safe %}<a href="{{ item.product_url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Item</a>{% else %}—{% endif %} <a class="icon-button" href="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}" aria-label="Open details for {{ item.name }}" hx-get="{{ root_path }}/wishlists/item?platform={{ item.platform|urlencode }}&amp;list={{ item.wishlist_id|urlencode }}&amp;id={{ item.item_id|urlencode }}" hx-target="#wishlist-detail-{{ loop.index }}" hx-swap="innerHTML">…</a></td>
     </tr>
+    <tr class="wishlist-detail-row" hidden><td colspan="{{ 12 if settings.show_thumbnails else 11 }}"><div class="wishlist-row-detail" id="wishlist-detail-{{ loop.index }}"></div></td></tr>
   {% else %}
-    <tr><td colspan="{{ 10 if settings.show_thumbnails else 9 }}" class="empty">No items match these filters.</td></tr>
+    <tr><td colspan="{{ 12 if settings.show_thumbnails else 11 }}" class="empty">No items match these filters.</td></tr>
   {% endfor %}
   </tbody>
 </table>

@@ -11,6 +11,49 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+function setRowFontSize(value, save) {
+  const size = Math.max(11, Math.min(16, Number(value) || 13));
+  document.documentElement.style.setProperty("--row-font", `${size}px`);
+  const slider = document.querySelector("[data-row-font-size]");
+  if (slider) slider.value = String(size);
+  if (save) {
+    try {
+      localStorage.setItem("wishlist-row-font-size", String(size));
+    } catch (_error) {
+      // Keep the current page usable when storage is unavailable.
+    }
+  }
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.matches("[data-row-font-size]")) {
+    setRowFontSize(event.target.value, true);
+  }
+});
+
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof HTMLElement)) return;
+  const detailsLink = event.target.closest(".icon-button");
+  if (detailsLink) {
+    const detailRow = detailsLink.closest("tr")?.nextElementSibling;
+    if (detailRow instanceof HTMLTableRowElement) detailRow.hidden = false;
+  }
+});
+
+try {
+  setRowFontSize(localStorage.getItem("wishlist-row-font-size") || 13, false);
+} catch (_error) {
+  setRowFontSize(13, false);
+}
+
+document.addEventListener("htmx:load", () => {
+  try {
+    setRowFontSize(localStorage.getItem("wishlist-row-font-size") || 13, false);
+  } catch (_error) {
+    setRowFontSize(13, false);
+  }
+});
+
 function chartPoints(chart) {
   return Array.from(chart.querySelectorAll("[data-point-index]"));
 }

@@ -164,8 +164,13 @@ def wishlist_items(request: Request) -> HTMLResponse:
         return response
     results = dict(results)
     current_notices = list(state.notices)
-    if source_status.status == "degraded" and source_status.reason:
-        current_notices.append(source_status.reason)
+    if source_status.status == "degraded":
+        degraded_notice = source_status.reason or "Some optional wishlist features are unavailable."
+        if source_status.missing_features:
+            degraded_notice += (
+                " Missing capabilities: " + ", ".join(source_status.missing_features) + "."
+            )
+        current_notices.append(degraded_notice)
     if stale_cache:
         current_notices.append(
             source.reader.last_degraded_reason or "Showing a possibly stale result."

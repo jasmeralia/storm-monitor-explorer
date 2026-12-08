@@ -11,6 +11,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Python base image bumps (e.g. 3.13 -> 3.15) stay manual until the pinned
+      # pydantic-core ships wheels for the new interpreter and CI tests it.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

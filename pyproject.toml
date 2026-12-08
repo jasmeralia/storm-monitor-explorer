@@ -5,33 +5,33 @@ description = "Read-only web browser for monitor SQLite databases"
 requires-python = ">=3.12"
 dependencies = [
   "argon2-cffi==25.1.0",
-  "fastapi==0.115.12",
+  "fastapi==0.165.2",
   "itsdangerous==2.2.0",
   "jinja2==3.1.6",
-  "python-multipart==0.0.20",
-  "pydantic==2.11.5",
-  "pydantic-settings==2.9.1",
-  "pyyaml==6.0.2",
-  "uvicorn[standard]==0.34.2",
+  "python-multipart==0.0.34",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "pyyaml==6.0.4",
+  "uvicorn[standard]==0.55.0",
 ]
 
 [dependency-groups]
 dev = [
-  "httpx==0.28.1",
-  "mypy==1.15.0",
-  "pylint==3.3.7",
-  "pytest==8.3.5",
-  "pytest-cov==6.1.1",
-  "pytest-watcher==0.4.3",
-  "ruff==0.11.10",
+  "httpx==0.29.0",
+  "mypy==2.4.1",
+  "pylint==4.1.5",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "pytest-watcher==0.6.3",
+  "ruff==0.17.6",
   "types-PyYAML==6.0.12.20250402",
 ]
 screenshots = [
-  "playwright==1.52.0",
+  "playwright==1.65.3",
 ]
 
 [build-system]
-requires = ["hatchling==1.27.0"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

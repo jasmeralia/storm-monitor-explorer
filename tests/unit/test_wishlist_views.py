@@ -616,6 +616,7 @@ def test_wishlist_item_row_drawer_loads_full_price_chart(tmp_path) -> None:
     assert '<main id="main-content">' not in drawer.text
     assert 'viewBox="0 0 640 280"' in drawer.text
     assert "Retained item observations" in drawer.text
+    assert "data-close-detail" in drawer.text
     assert "Item ID" in drawer.text and "Price and availability history" in drawer.text
 
 
@@ -642,7 +643,7 @@ def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_
                     "Item 0001",
                     index + 1,
                 )
-                for index in range(501)
+                for index in range(121)
             ],
         )
     client = TestClient(create_app(settings_for(str(database))))
@@ -651,18 +652,20 @@ def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_
     response = client.get(url)
 
     assert response.status_code == 200
-    assert "Showing 500 of 501 observations." in response.text
-    assert "Current USD 5.01" in response.text
-    assert "2026-01-01 00:00 to 2026-01-01 08:20" in response.text
+    assert "Showing 100 of 121 observations." in response.text
+    assert "Current USD 1.21" in response.text
+    assert "2026-01-01 00:00 to 2026-01-01 02:00" in response.text
     assert 'viewBox="0 0 640 280"' in response.text
     assert "price-chart-point-hidden" in response.text
     assert 'style="' not in response.text
-    assert "2026-01-01 08:20" in response.text
-    assert "2026-01-01 00:01" in response.text
+    assert "2026-01-01 02:00" in response.text
+    assert "2026-01-01 00:21" in response.text
     observation_table = response.text.split("<caption>Retained item observations", 1)[1].split(
         "</table>", 1
     )[0]
+    assert "2026-01-01 00:21" in observation_table
     assert "2026-01-01 00:00" not in observation_table
+    assert "2026-01-01 00:20" not in observation_table
     assert 'name="page"' not in response.text
     assert "Next" in response.text
     second = client.get(url + "&page=2")
@@ -670,11 +673,12 @@ def test_wishlist_item_detail_pages_newest_observations_with_visible_notice(tmp_
     second_table = second.text.split("<caption>Retained item observations", 1)[1].split(
         "</table>", 1
     )[0]
-    assert "2026-01-01 00:01" not in second_table
+    assert "2026-01-01 00:20" in second_table
+    assert "2026-01-01 00:21" not in second_table
     assert "Previous" in second.text
     invalid = client.get(url + "&page=-3")
     assert "Invalid page value was ignored." in invalid.text
-    assert "2026-01-01 08:20" in invalid.text
+    assert "2026-01-01 02:00" in invalid.text
 
 
 def test_lists_empty_last_seen_rows_are_partitioned_once(tmp_path) -> None:

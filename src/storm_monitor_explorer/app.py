@@ -382,6 +382,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "sources": source_statuses,
         }
         if "text/html" in request.headers.get("accept", ""):
+            html_source_statuses = {}
+            for key, source_status in source_statuses.items():
+                html_status = {**source_status, "schema": dict(source_status["schema"])}
+                html_status["schema"]["missing_features_display"] = [
+                    f"{feature}: {', '.join(columns)}"
+                    for feature, columns in html_status["schema"]["missing_features"].items()
+                ]
+                stale_display = []
+                for collection, count in html_status["stale_collections"].items():
+                    if key == "wishlists" and "/" in collection:
+                        platform, identifier = collection.split("/", maxsplit=1)
+                        name = app.state.wishlist_resolver.resolve(platform, identifier)
+                        label = f"{key} · {name}"
+                    else:
+                        label = f"{key} · {collection}"
+                    stale_display.append(f"{label}: {count}")
+                html_status["stale_collections_display"] = stale_display
+                html_source_statuses[key] = html_status
             return templates.TemplateResponse(
                 request,
                 "status.html",
@@ -391,7 +409,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "root_path": app_settings.root_path.rstrip("/"),
                     "settings": app_settings,
                     "sources": app.state.sources,
-                    "source_statuses": source_statuses,
+                    "source_statuses": html_source_statuses,
                     "app_version": app_settings.app_version,
                     "uptime_seconds": payload["uptime_seconds"],
                     "auth_mode": app_settings.auth_mode,

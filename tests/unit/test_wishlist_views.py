@@ -1371,6 +1371,8 @@ def test_changes_platform_list_facets_money_and_resolved_wishlist_name(tmp_path)
     assert 'name="platform"' in filtered.text and 'value="example_store" selected' in filtered.text
     assert 'name="list"' in filtered.text and 'value="LIST0001" selected' in filtered.text
     assert "Readable list" in filtered.text
+    assert 'value="LIST0001" selected>example_store · Readable list</option>' in filtered.text
+    assert "https://example.test/person/placeholder" not in filtered.text
     assert "$12.00" in filtered.text or "$10.00" in filtered.text
     assert "LIST0002" not in filtered.text
 
@@ -1408,6 +1410,8 @@ def test_lists_show_design_metrics_links_and_sortable_columns(tmp_path) -> None:
     client = TestClient(create_app(settings_for(str(database))))
     response = client.get("/wishlists/lists")
     assert response.status_code == 200
+    assert "built-in method items" not in response.text
+    assert ">1</a>" in response.text
     for label in ("Oldest item", "Links"):
         assert label in response.text
     assert 'href="/wishlists?platform=example_store' in response.text

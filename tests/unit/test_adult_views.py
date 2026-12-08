@@ -1,10 +1,12 @@
 """Adult-source UI tests using synthetic WAL fixture databases."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from tests.fixtures.builders import build_adult_db, build_wishlist_db
+from tests.unit.html_helpers import has_sort_header, table_headers
 
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
@@ -94,8 +96,10 @@ def test_adult_detail_has_htmx_target_and_plain_link_fallback(tmp_path) -> None:
     adult = build_adult_db(tmp_path / "adult" / "state.db")
     client = TestClient(create_app(make_settings(str(wishlist), str(adult))))
     page = client.get("/videos")
-    assert 'hx-target="find .adult-detail"' in page.text
-    assert "Open details" in page.text
+    assert 'hx-target="#adult-detail-1"' in page.text
+    assert 'hx-swap="outerHTML"' in page.text
+    assert 'class="video-detail-link" href="/videos/detail?site=' in page.text
+    assert ">Open details</a>" in page.text
     page_response = client.get(
         "/videos/detail?site=Example+Subscription&item_id=https%3A%2F%2Fexample.test%2Fvideos%2Fsubscription-0001"
     )
@@ -106,11 +110,99 @@ def test_adult_detail_has_htmx_target_and_plain_link_fallback(tmp_path) -> None:
     assert "<svg" not in page_response.text
     fragment = client.get(
         "/videos/detail?site=Example+Subscription&item_id=https%3A%2F%2Fexample.test%2Fvideos%2Fsubscription-0001",
-        headers={"HX-Request": "true"},
+        headers={"HX-Request": "true", "HX-Target": "adult-detail-1"},
     )
     assert fragment.status_code == 200
     assert '<main id="main-content">' not in fragment.text
+    assert fragment.text.lstrip().startswith('<tr class="adult-detail-row"')
+    assert 'id="adult-detail-1"' in fragment.text
+    assert fragment.text.rstrip().endswith("</tr>")
     assert "Synthetic description" in fragment.text
+
+
+def test_adult_toolbar_keeps_common_filters_visible_and_rest_in_more(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    client = TestClient(create_app(make_settings(str(wishlist), str(adult))))
+    response = client.get(
+        "/videos?site=Example+Purchase&tag=tag-a&dur_min=15&age_min=7&discount_min=0"
+    )
+    assert response.status_code == 200
+    html = response.text
+    visible_start = html.index('class="toolbar-visible"')
+    more_start = html.index('class="toolbar-more"')
+    assert visible_start < more_start
+    for name in ("q", "q_in", "site", "creator", "performer", "tag", "pricing"):
+        assert html.index(f'name="{name}"') < more_start
+    for name in ("site", "creator", "performer", "tag"):
+        assert f'type="checkbox" name="{name}"' in html
+    for name in (
+        "tag_mode",
+        "type",
+        "dur_min",
+        "dur_max",
+        "price_below",
+        "price_min",
+        "seen_after",
+        "seen_before",
+        "discount_min",
+        "sale_basis",
+        "age_min",
+        "age_max",
+        "notified",
+        "per_page",
+    ):
+        assert html.index(f'name="{name}"') > more_start
+    assert "More (3 active)" in html
+
+
+def test_adult_table_uses_responsive_column_classes_and_sort_helpers(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    client = TestClient(create_app(make_settings(str(wishlist), str(adult))))
+    html = client.get("/videos?sort=title").text
+    headers = table_headers(html)
+    assert has_sort_header(html, "Title", "ascending")
+    assert {"Type", "Reference", "Notified", "Tags", "Site", "First seen"} <= {
+        text for _attrs, text, _href in headers
+    }
+    for column in ("type", "reference", "notified", "tags"):
+        assert f"col-{column}" in html
+    for column in ("site", "first-seen"):
+        assert f"col-{column}" in html
+    css = (Path(__file__).parents[2] / "src/storm_monitor_explorer/static/css/app.css").read_text()
+    assert "@media (max-width: 1100px)" in css
+    assert ".adult-table .col-type" in css
+    assert ".adult-table .col-reference" in css
+    assert ".adult-table .col-notified" in css
+    assert ".adult-table .col-tags" in css
+    assert "@media (max-width: 820px)" in css
+    assert ".adult-table .col-site" in css
+    assert ".adult-table .col-first-seen" in css
+
+
+def test_adult_export_links_keep_current_query_and_presets_still_apply(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    adult = build_adult_db(tmp_path / "adult" / "state.db")
+    preset_path = tmp_path / "views.yaml"
+    preset_path.write_text(
+        "- tab: adult\n  name: Subscription videos\n  query:\n    pricing: subscription\n"
+        "    sort: title\n"
+    )
+    client = TestClient(
+        create_app(make_settings(str(wishlist), str(adult), saved_views_path=str(preset_path)))
+    )
+    response = client.get("/videos?q=Video+0002&site=Example+Purchase&tag=tag-a&sort=title")
+    assert response.status_code == 200
+    assert 'href="/videos/items.csv?' in response.text
+    assert 'href="/videos/items.json?' in response.text
+    assert "q=Video+0002" in response.text
+    assert "site=Example+Purchase" in response.text
+    assert "tag=tag-a" in response.text
+    assert 'href="/videos?pricing=subscription&amp;sort=title"' in response.text
+    preset_response = client.get("/videos?pricing=subscription&sort=title")
+    assert "Video 0001" in preset_response.text
+    assert "Video 0002" not in preset_response.text
 
 
 def test_adult_type_none_combines_with_typed_filter(tmp_path) -> None:
@@ -342,10 +434,10 @@ def test_adult_filters_persist_state_and_pagination_preserves_query(tmp_path) ->
         "/videos?pricing=per_video&creator=Creator+A&tag=tag-a&tag_mode=all&type=Clip&notified=no&discount_min=25&per_page=25"
     )
     assert '<option value="per_video" selected>Per-video purchase</option>' in response.text
-    assert 'name="creator"' in response.text and 'value="Creator A" selected' in response.text
+    assert 'type="checkbox" name="creator" value="Creator A" checked' in response.text
     assert '<option value="all" selected>All</option>' in response.text
     assert '<option value="no" selected>No</option>' in response.text
-    assert '<option value="tag-a" selected>tag-a</option>' in response.text
+    assert 'type="checkbox" name="tag" value="tag-a" checked' in response.text
 
 
 def test_adult_detail_chart_handles_zero_and_null_prices(tmp_path) -> None:
@@ -637,7 +729,7 @@ def test_adult_age_filters_are_dropdowns_and_no_pricing_discount_sort_is_canonic
     assert '<input type="number" min="0" name="age_min"' not in response.text
     assert 'aria-sort="descending"' in response.text
     assert 'href="/videos?age_min=200&amp;sort=title"' in response.text
-    assert "sort=discount" not in response.text
+    assert 'href="/videos?age_min=200&amp;discount_min=20&amp;sort=discount' not in response.text
 
 
 def test_adult_price_drop_basis_requires_no_list_price(tmp_path) -> None:

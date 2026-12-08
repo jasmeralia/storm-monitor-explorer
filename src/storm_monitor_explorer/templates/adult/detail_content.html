@@ -1,0 +1,19 @@
+<div class="adult-detail-content">
+  <dl class="drawer-facts">
+    <div><dt>Site</dt><dd>{{ item.site_name }}</dd></div>
+    <div><dt>Type</dt><dd>{{ item.video_type or '—' }}</dd></div>
+    <div><dt>Duration</dt><dd>{{ item.duration or '—' }}</dd></div>
+    <div><dt>Pricing</dt><dd>{{ 'Subscription' if item.pricing_model == 'subscription' else 'Per-video purchase' }}</dd></div>
+    <div><dt>First seen</dt><dd><time datetime="{{ item.first_seen_at }}">{{ item.first_seen_at|local_dt }}</time></dd></div>
+    {% if item.creator %}<div><dt>Creator</dt><dd>{{ item.creator }}</dd></div>{% endif %}
+    {% if item.performer_values %}<div><dt>Performers</dt><dd>{{ item.performer_values|join(', ') }}</dd></div>{% endif %}
+    {% if item.notified_at %}<div><dt>Notified</dt><dd><time datetime="{{ item.notified_at }}">{{ item.notified_at|local_dt }}</time></dd></div>{% endif %}
+  </dl>
+  <p class="preserve-lines">{{ item.description or 'No description stored.' }}</p>
+  {% for notice in notices %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}
+  {% if prices_truncated %}<p role="status">Showing {{ prices|length }} of {{ total_prices }} observations.</p>{% endif %}
+  {% if item.tag_values %}<p>Tags: {% for tag in item.tag_values %}<span class="tag">{{ tag }}</span> {% endfor %}</p>{% endif %}
+  {% if item.last_scanned_at %}<p>Last scanned: <time datetime="{{ item.last_scanned_at }}">{{ item.last_scanned_at|local_dt }}</time></p>{% endif %}
+  <h3>Price history</h3>{% include "partials/price_chart.html" %}{% if prices %}<table><caption>Retained price observations</caption><thead><tr><th scope="col">Time</th><th scope="col">Price</th><th scope="col">List price</th></tr></thead><tbody>{% for row in prices %}<tr><td><time datetime="{{ row.observed_at }}">{{ row.observed_at|local_dt }}</time></td><td>{{ row.price_cents|money }}</td><td>{{ row.list_price_cents|money }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if page_count > 1 %}<nav aria-label="Observation pages"><span>Page {{ page }} of {{ page_count }}</span>{% if page > 1 %}<a href="{{ page_links.previous }}">Previous</a>{% endif %}{% if page < page_count %}<a href="{{ page_links.next }}">Next</a>{% endif %}</nav>{% endif %}
+</div>

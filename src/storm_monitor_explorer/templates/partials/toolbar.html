@@ -1,9 +1,66 @@
 {% macro checkbox_dropdown(name, label, options, selected=[]) %}
 <details class="dd"><summary>{{ label }}{% if selected %} ({{ selected|length }}){% endif %}</summary>
   <div class="dd-menu" aria-label="{{ label }} filters">
-    {% for value, option_label in options %}<label class="dd-option"><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> {{ option_label }}</label>{% endfor %}
+    {% for option in options %}{% if option is string %}{% set value = option %}{% set option_label = option %}{% else %}{% set value = option[0] %}{% set option_label = option[1] %}{% endif %}<label class="dd-option"><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> {{ option_label }}</label>{% endfor %}
   </div>
 </details>
+{% endmacro %}
+
+{% macro adult_toolbar(root_path, state, results, settings, age_options) %}
+{% set more = namespace(active=0) %}
+{% if state.type %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.dur_min is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.dur_max is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.price_below %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.price_min %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.seen_after %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.seen_before %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.discount_min is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.sale_basis %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.age_min is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.age_max is not none %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.notified != 'any' %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.delivery_failing %}{% set more.active = more.active + 1 %}{% endif %}
+{% if state.per_page != settings.default_page_size %}{% set more.active = more.active + 1 %}{% endif %}
+<form class="toolbar" method="get" action="{{ root_path }}/{{ settings.adult_tab_slug }}"
+      hx-get="{{ root_path }}/{{ settings.adult_tab_slug }}" hx-target="#adult-results" hx-push-url="true">
+  <input type="hidden" name="sort" value="{{ state.sort }}">
+  <input type="hidden" name="dir" value="{{ state.direction }}">
+  <div class="toolbar-visible">
+    <label class="toolbar-search">Search <input type="search" name="q" value="{{ state.q }}"></label>
+    <label>Search in <select name="q_in"><option value="title" {% if state.q_in == 'title' %}selected{% endif %}>Title</option><option value="desc" {% if state.q_in == 'desc' %}selected{% endif %}>Description</option></select></label>
+    {{ checkbox_dropdown('site', 'Site', results.sites, state.site) }}
+    {{ checkbox_dropdown('creator', 'Creator', results.creators, state.creator) }}
+    {{ checkbox_dropdown('performer', 'Performer', results.performer_values, state.performer) }}
+    {{ checkbox_dropdown('tag', 'Tags', results.tag_values, state.tag) }}
+    <label>Pricing <select name="pricing">{% for value, label in [('all','All'),('per_video','Per-video purchase'),('subscription','Subscription')] %}<option value="{{ value }}" {% if state.pricing == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <details class="toolbar-more"><summary>More ({{ more.active }} active)</summary><div class="more-grid">
+    {{ checkbox_dropdown('type', 'Type', results.types, state.type) }}
+    <label>Tag matching <select name="tag_mode"><option value="any" {% if state.tag_mode == 'any' %}selected{% endif %}>Any</option><option value="all" {% if state.tag_mode == 'all' %}selected{% endif %}>All</option></select></label>
+    <label>Duration at least (minutes)<input type="number" min="0" name="dur_min" value="{{ state.dur_min if state.dur_min is not none else '' }}"></label>
+    <label>Duration at most (minutes)<input type="number" min="0" name="dur_max" value="{{ state.dur_max if state.dur_max is not none else '' }}"></label>
+    <label>Price below $ <input inputmode="decimal" name="price_below" value="{{ state.price_below }}"></label>
+    <label>Price at least $ <input inputmode="decimal" name="price_min" value="{{ state.price_min }}"></label>
+    <label>First seen after <input type="date" name="seen_after" value="{{ state.seen_after }}"></label>
+    <label>First seen before <input type="date" name="seen_before" value="{{ state.seen_before }}"></label>
+    {% if results.pricing_cap %}
+      <label>Discount at least % <select name="discount_min"><option value="" {% if state.discount_min is none %}selected{% endif %}>All</option><option value="0" {% if state.discount_min == 0 %}selected{% endif %}>Any discount</option>{% for value in (5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90) %}<option value="{{ value }}" {% if state.discount_min == value %}selected{% endif %}>{{ value }}%</option>{% endfor %}</select></label>
+      <label>Sale basis <select name="sale_basis" multiple {% if state.discount_min is none %}disabled{% endif %}>{% for value, label in [('list_price','List price'),('price_drop','Price history'),('below_first','Below first price')] %}<option value="{{ value }}" {% if value in state.sale_basis %}selected{% endif %}>{{ label }}{% if value == 'price_drop' and not results.history_cap %} (unavailable){% endif %}</option>{% endfor %}</select></label>
+    {% else %}<label>Discount <select disabled aria-label="Discount unavailable"><option>Unavailable: no price tracking yet</option></select></label>{% endif %}
+    <label>Age at least (days) <select name="age_min"><option value="" {% if state.age_min is none %}selected{% endif %}>Any</option>{% for value in age_options %}<option value="{{ value }}" {% if state.age_min == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+    <label>Age at most (days) <select name="age_max"><option value="" {% if state.age_max is none %}selected{% endif %}>Any</option>{% for value in age_options %}<option value="{{ value }}" {% if state.age_max == value %}selected{% endif %}>{{ value }} days</option>{% endfor %}</select></label>
+    <label>Notified <select name="notified"><option value="any" {% if state.notified == 'any' %}selected{% endif %}>Any</option><option value="yes" {% if state.notified == 'yes' %}selected{% endif %}>Yes</option><option value="no" {% if state.notified == 'no' %}selected{% endif %}>No</option></select></label>
+    {% if results.delivery_cap %}<label class="check-label"><input type="checkbox" name="delivery_failing" value="1" {% if state.delivery_failing %}checked{% endif %}> Delivery failing</label>{% endif %}
+    <label>Rows per page <select name="per_page">{% for value in (25,50,100,250) if value <= settings.max_page_size %}<option value="{{ value }}" {% if state.per_page == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  </div></details>
+  <div class="toolbar-actions">
+    <label class="text-size">Text size <input type="range" min="11" max="16" value="13" data-row-font-size aria-label="Text size"></label>
+    <button class="primary" type="submit">Search</button>
+    <a class="button button-secondary" href="{{ root_path }}/{{ settings.adult_tab_slug }}">Clear</a>
+    <button class="button-secondary" type="button" data-copy-link aria-label="Copy link">Copy link</button>
+  </div>
+</form>
 {% endmacro %}
 
 {% macro wishlist_toolbar(root_path, state, results, settings, sort_urls) %}

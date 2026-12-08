@@ -92,6 +92,10 @@ def test_wishlist_owner_filter_groups_lists_by_separator_across_platforms(tmp_pa
     assert "Item 0003" in response.text
     assert "Item 0002" not in response.text
 
+    unmatched_owner = client.get("/wishlists?owner=No+Matching+Group")
+    assert "No items match these filters." in unmatched_owner.text
+    assert "Item 0001" not in unmatched_owner.text
+
 
 def test_parse_utc_normalizes_datetime_and_timezone_offsets() -> None:
     from datetime import UTC, datetime, timedelta, timezone
@@ -1215,6 +1219,20 @@ def test_root_path_is_applied_to_login_form_logout_tabs_pagination_and_assets(tm
         },
     )
     assert signed_in.headers["location"] == "/monitor/"
+    client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
+    login = client.get("/login")
+    client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
+    token = __import__("re").search(r'name="csrf_token" value="([^\"]+)"', login.text)[1]
+    signed_in_under_root = client.post(
+        "/login",
+        data={
+            "username": "admin",
+            "password": "password",
+            "csrf_token": token,
+            "next": "/status",
+        },
+    )
+    assert signed_in_under_root.headers["location"] == "/monitor/status"
     client.cookies.set("session", client.cookies.get("session", path="/monitor"), path="/")
     page = client.get("/wishlists?price_below=12.50&per_page=25")
     assert 'href="/monitor/wishlists/changes"' in page.text

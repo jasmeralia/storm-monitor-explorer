@@ -71,6 +71,62 @@ def test_readiness_serializes_mount_warning_in_json_and_html(tmp_path, monkeypat
     assert warning in html_response.text
 
 
+def test_status_html_formats_collection_and_feature_details_without_changing_json(
+    tmp_path, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    trakt = build_trakt_db(tmp_path / "trakt.db")
+    config_path = tmp_path / "wishlist-config.json"
+    config_path.write_text(
+        '{"wishlists":[{"platform":"example_store","name":"Sample List","identifier":"LIST0001"}]}',
+        encoding="utf-8",
+    )
+    app = create_app(
+        configured_settings(
+            WISHLIST_DB_PATH=str(wishlist),
+            WISHLIST_CONFIG_PATH=str(config_path),
+            TRAKT_DB_PATH=str(trakt),
+        )
+    )
+    source = app.state.sources["wishlists"]
+    current = source.status()
+    monkeypatch.setattr(
+        source,
+        "status",
+        lambda: replace(
+            current,
+            stale_collections={"example_store/LIST0001": 2},
+            missing_features={"events": ["sale_state", "availability"]},
+        ),
+    )
+    trakt_source = app.state.sources["trakt"]
+    trakt_status = trakt_source.status()
+    monkeypatch.setattr(
+        trakt_source,
+        "status",
+        lambda: replace(trakt_status, stale_collections={"Sample Collection": 3}),
+    )
+    client = TestClient(app)
+
+    json_payload = client.get("/api/v1/status").json()
+    assert json_payload["sources"]["wishlists"]["stale_collections"] == {
+        "example_store/LIST0001": 2
+    }
+    assert json_payload["sources"]["wishlists"]["schema"]["missing_features"] == {
+        "events": ["sale_state", "availability"]
+    }
+    assert json_payload["sources"]["trakt"]["stale_collections"] == {"Sample Collection": 3}
+
+    html = client.get("/status", headers={"accept": "text/html"}).text
+    assert "wishlists · Sample List: 2" in html
+    assert "trakt · Sample Collection: 3" in html
+    assert "events: sale_state, availability" in html
+    assert "{'" not in html
+    assert "dict" not in html
+
+
 def test_writable_wal_directory_is_unavailable_before_schema_inspection(tmp_path) -> None:
     adult = build_adult_db(tmp_path / "adult" / "state.db")
     mountinfo = f"24 21 8:1 /adult {adult.parent} rw,relatime - ext4 /dev/sda1 rw"

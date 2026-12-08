@@ -1645,6 +1645,9 @@ shows every configured source as `ok`.
     - stale sub-collections (lists or sites), with counts,
     - the last query time and its EWMA,
     - the snapshot token age.
+  - HTML formats missing-feature lists and stale collection counts for display; JSON keeps
+    the structured `missing_features` and `stale_collections` fields unchanged. Wishlist stale
+    collections use the resolved list name where available.
   - HTTP status: `503` while any configured source is busy, or if every configured source is
     `incompatible` or `unavailable`; otherwise `200`.
   - An operator can point uptime monitoring at it using a session or the proxy identity.

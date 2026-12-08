@@ -244,6 +244,12 @@ def changes(request: Request) -> HTMLResponse:
         page_notices.append(
             source.reader.last_degraded_reason or "Showing a possibly stale result."
         )
+    list_options = []
+    for row in fetched["lists"]:
+        resolved_name = request.app.state.wishlist_resolver.resolve(
+            row["platform"], row["wishlist_id"]
+        )
+        list_options.append({**row, "label": f"{row['platform']} · {resolved_name}"})
     return _templates(request).TemplateResponse(
         request,
         "wishlists/changes.html",
@@ -253,6 +259,7 @@ def changes(request: Request) -> HTMLResponse:
             rows=fetched["rows"],
             platforms=fetched["platforms"],
             lists=fetched["lists"],
+            list_options=list_options,
             total=fetched["total"],
             page=page,
             per_page=per_page,

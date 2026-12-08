@@ -1055,3 +1055,25 @@ def test_list_export_does_not_repeat_clamped_last_page_after_startup_warmup(
     assert len(identities) == len(set(identities)) == 29
     cached = app.state.sources["wishlists"].query_cache._values
     assert cached == {}  # Export pages bypass normal query-cache population.
+
+
+def test_lifespan_warms_wishlist_maps_before_first_request(tmp_path) -> None:
+    wishlist = build_wishlist_db(tmp_path / "wishlist.db")
+    app = create_app(_settings(wishlist))
+    source = app.state.sources["wishlists"]
+    warmed_keys: list[str] = []
+    original_read_cached = source.read_cached
+
+    def recording_read_cached(key, operation):
+        warmed_keys.append(key)
+        return original_read_cached(key, operation)
+
+    source.read_cached = recording_read_cached
+    assert warmed_keys == []
+    with TestClient(app):
+        pass
+    assert warmed_keys == [
+        "wishlist-reference-map",
+        "wishlist-age-map",
+        "wishlist-sale-map:" + str(app.state.settings.wishlist_sale_lookback_days),
+    ]

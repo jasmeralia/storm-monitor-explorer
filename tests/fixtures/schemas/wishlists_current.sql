@@ -19,3 +19,8 @@ CREATE TABLE item_observations (
 );
 CREATE INDEX idx_item_observations_item_time ON item_observations(platform,wishlist_id,item_id,observed_at,id);
 CREATE INDEX idx_item_observations_cycle ON item_observations(platform,wishlist_id,cycle_id);
+CREATE INDEX idx_item_observations_observed_at ON item_observations(observed_at);
+CREATE INDEX idx_item_observations_list_time ON item_observations(platform,wishlist_id,observed_at);
+CREATE INDEX idx_item_observations_sale_lookup
+  ON item_observations(platform,wishlist_id,item_id,julianday(observed_at),price_cents)
+  WHERE present=1 AND price_cents>0;

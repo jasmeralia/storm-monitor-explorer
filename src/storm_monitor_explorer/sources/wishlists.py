@@ -315,7 +315,10 @@ def wishlist_sale_anchor(database: Any, fallback: datetime) -> datetime:
     }
     if not tables:
         return fallback
-    row = database.execute("SELECT MAX(NULLIF(observed_at,'')) FROM item_observations").fetchone()
+    row = database.execute(
+        "SELECT observed_at FROM item_observations "
+        "WHERE observed_at<>'' ORDER BY observed_at DESC LIMIT 1"
+    ).fetchone()
     return parse_utc(str(row[0])) if row and row[0] else fallback
 
 

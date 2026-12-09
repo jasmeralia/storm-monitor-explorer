@@ -28,7 +28,7 @@
     <tr class="video-row">
       {% if settings.adult_show_thumbnails %}<td class="col-thumbnail">{% if row.thumbnail_safe %}<img class="thumbnail" src="{{ row.thumbnail_safe }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}</td>{% endif %}
       <th class="col-title" scope="row">
-        {% if row.url_safe %}<a href="{{ row.url_safe }}" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.duplicate %} <span class="badge">Possible duplicate</span>{% endif %}{% if row.delivery_failing %} <span class="badge">Delivery failing</span>{% endif %}
+        {% if row.url_safe %}<a href="{{ row.url_safe }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.duplicate %} <span class="badge">Possible duplicate</span>{% endif %}{% if row.delivery_failing %} <span class="badge">Delivery failing</span>{% endif %}
         <button class="icon-button" type="button" aria-label="Open inline details for {{ row.title }}" hx-get="{{ root_path }}/{{ settings.adult_tab_slug }}/detail?site={{ row.site_name|urlencode }}&amp;item_id={{ row.item_id|urlencode }}" hx-target="#adult-detail-{{ loop.index }}" hx-swap="outerHTML">…</button>
         <a class="video-detail-link" href="{{ root_path }}/{{ settings.adult_tab_slug }}/detail?site={{ row.site_name|urlencode }}&amp;item_id={{ row.item_id|urlencode }}">Open details</a>
       </th>

@@ -19,6 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from storm_monitor_explorer.security.password_state import load_password_state
 
+DEFAULT_SLOW_QUERY_MS = 500
 DEFAULT_WISHLIST_URL_TEMPLATES = {
     "amazon": "https://www.amazon.com/hz/wishlist/ls/{identifier}",
     "throne": "https://throne.com/{identifier}",
@@ -55,6 +56,7 @@ class Settings(BaseSettings):
     long_standing_days: int = Field(default=180, ge=1)
     db_busy_timeout_ms: int = Field(default=1000, ge=0)
     query_timeout_ms: int = Field(default=2000, ge=1, lt=5000)
+    slow_query_ms: int = Field(default=DEFAULT_SLOW_QUERY_MS, ge=0)
     cache_ttl_seconds: int = Field(default=60, ge=1)
     cache_max_entries: int = Field(default=256, ge=1)
     mountinfo_path: Path = Field(

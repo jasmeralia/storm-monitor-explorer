@@ -11,7 +11,7 @@ from urllib.parse import quote, urlsplit
 
 from storm_monitor_explorer.config import DEFAULT_WISHLIST_URL_TEMPLATES, Settings
 from storm_monitor_explorer.db.query import QueryBuilder, SortSpec
-from storm_monitor_explorer.db.schema import SchemaSpec
+from storm_monitor_explorer.db.schema import SchemaSpec, inspect_schema
 from storm_monitor_explorer.web.dates import date_range_bounds
 from storm_monitor_explorer.web.params import WishlistFilterState
 
@@ -323,16 +323,9 @@ def wishlist_sale_map(  # pylint: disable=too-many-locals
     database: Any, now: datetime, lookback_days: int
 ) -> dict[tuple[str, str, str], tuple[object, object, object]]:
     """Compute reference, sale-basis and discount values for one DB snapshot."""
-    tables = {
-        str(row[0]): {
-            str(column[1]) for column in database.execute(f'PRAGMA table_info("{row[0]!s}")')
-        }
-        for row in database.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        )
-    }
-    item_columns = tables.get("items", set())
-    history_columns = tables.get("item_observations", set())
+    tables = inspect_schema(database)
+    item_columns = tables.get("items", {})
+    history_columns = tables.get("item_observations", {})
     has_history = {
         "platform",
         "wishlist_id",
@@ -404,19 +397,7 @@ def wishlist_items_page(
     """Build one filtered, sorted and paginated wishlist items result."""
     # Keep the source-specific SELECT assembly with its bound filter state.
     # pylint: disable=too-many-locals,too-many-branches,too-many-statements
-    tables: dict[str, dict[str, str]] = {}
-    table_names = {
-        str(row[0])
-        for row in database.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        )
-    }
-    for table in table_names:
-        quoted = table.replace('"', '""')
-        tables[table] = {
-            str(row[1]): str(row[2] or "")
-            for row in database.execute(f'PRAGMA table_info("{quoted}")')
-        }
+    tables = inspect_schema(database)
     item_columns = tables.get("items", {})
     list_names = (
         reference_map if reference_map is not None else wishlist_reference_map(database, resolver)

@@ -207,6 +207,12 @@ PRAGMA trusted_schema = OFF;   -- foreign DB: don't run schema-defined functions
 - **Mount shape depends on journal mode** (§3.5). Rollback-journal DBs are mounted as a
   single file. A WAL DB is mounted as its own dedicated directory. At startup the app
   checks that each source's mount shape matches its journal mode.
+- `ReadOnlyDatabase._connect` installs the slow-query connection factory for ordinary reads,
+  export snapshots, snapshot checks, and immutable fallback. Its cursor accumulates the time
+  spent in `execute`, fetch calls, and each iteration step. Time spent by the caller between
+  those calls is excluded. The first call that reaches `SLOW_QUERY_MS` (500 ms by default)
+  emits one warning per statement, including when a timed call raises. `SLOW_QUERY_MS=0` uses
+  the standard SQLite connection and cursor. Transaction deadlines are enforced separately.
 
 ### 3.2 Concurrency with the monitor writers
 
@@ -999,6 +1005,7 @@ bind-mounted as a file instead.
 | **Database access** | | |
 | `DB_BUSY_TIMEOUT_MS` | `1000` | Reader busy wait. |
 | `QUERY_TIMEOUT_MS` | `2000` | Hard cap per read transaction. It must stay below the monitors' write busy timeout (5 s). |
+| `SLOW_QUERY_MS` | `500` | Cumulative SQLite execution and fetch time in milliseconds that triggers a warning. Set to `0` to disable. |
 | `CACHE_TTL_SECONDS` | `60` | An upper bound on top of snapshot-token invalidation. |
 | `CACHE_MAX_ENTRIES` | `256` | |
 | `MOUNTINFO_PATH` | `/proc/self/mountinfo` | Lets tests and fixture screenshots supply a synthetic mount table; production leaves it unset. |
@@ -1166,6 +1173,10 @@ is a `GET` with no side effects.
   - The app only ever opens the configured DB paths and serves no filesystem content.
 - Logs record route, status, duration, and source. They never record query strings that
   include `q`, because search terms can be sensitive. The `q` value is logged as `<len>`.
+- Slow-query warnings carry the source key, duration, and SQL template. Bind data and user
+  input as parameters, including table names read from the database during schema inspection.
+  The normalized SQL template is capped at 2048 UTF-8 bytes, including the truncation ellipsis.
+  SQLite trace callbacks expand parameters and must be avoided for logging.
 
 ### 8.7 Container hardening
 
@@ -1429,6 +1440,7 @@ storm-monitor-explorer/
 │   │   └── ratelimit.py
 │   ├── db/
 │   │   ├── connection.py      # ReadOnlyDatabase, timeouts, WAL fallback
+│   │   ├── slow_queries.py    # per-statement SQLite timing and warnings
 │   │   ├── mounts.py          # mountinfo parsing, single-file vs. directory check (§3.5)
 │   │   ├── schema.py          # SchemaSpec, fingerprinting, capabilities
 │   │   ├── cache.py           # snapshot token + LRU

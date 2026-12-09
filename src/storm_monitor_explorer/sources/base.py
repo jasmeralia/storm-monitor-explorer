@@ -33,6 +33,17 @@ from storm_monitor_explorer.db.schema import (
 T = TypeVar("T")
 
 
+def _newest_observation_at(database: sqlite3.Connection) -> tuple[object, ...] | None:
+    """Read the newest wishlist observation through its timestamp index."""
+    return cast(
+        tuple[object, ...] | None,
+        database.execute(
+            "SELECT observed_at FROM item_observations "
+            "WHERE observed_at<>'' ORDER BY observed_at DESC LIMIT 1"
+        ).fetchone(),
+    )
+
+
 @dataclass(frozen=True)
 class SourceStatus:
     """Readiness data safe for the authenticated status page."""
@@ -437,8 +448,9 @@ class SQLiteSource:
                 history_cols = tables["item_observations"]
                 if {"observed_at", "platform", "wishlist_id"}.issubset(history_cols):
                     fallback = (
-                        "(SELECT MAX(NULLIF(o.observed_at,'')) FROM item_observations o "
-                        "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id)"
+                        "(SELECT o.observed_at FROM item_observations o "
+                        "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id "
+                        "AND o.observed_at<>'' ORDER BY o.observed_at DESC LIMIT 1)"
                     )
                     time_expression = f"COALESCE({time_expression}, {fallback})"
             latest = database.execute(f'SELECT {time_expression} FROM "{table}"').fetchone()[0]
@@ -465,10 +477,19 @@ class SQLiteSource:
             stamps: list[str] = []
             for candidate_table, candidate_column in timestamp_candidates:
                 if candidate_column in tables.get(candidate_table, {}):
-                    row = database.execute(
-                        f'SELECT MAX(NULLIF("{candidate_column}",\'\')) FROM "{candidate_table}"'
-                    ).fetchone()
-                    if row[0]:
+                    row = cast(
+                        tuple[object, ...] | None,
+                        (
+                            _newest_observation_at(database)
+                            if candidate_table == "item_observations"
+                            and candidate_column == "observed_at"
+                            else database.execute(
+                                f"SELECT MAX(NULLIF(\"{candidate_column}\",'')) "
+                                f'FROM "{candidate_table}"'
+                            ).fetchone()
+                        ),
+                    )
+                    if row is not None and row[0]:
                         stamps.append(str(row[0]))
             if stamps:
                 valid_stamps: list[tuple[datetime, str]] = []
@@ -512,8 +533,9 @@ class SQLiteSource:
             rows = database.execute(
                 f"SELECT {group_sql}, COALESCE({group_time_expr},"
                 + (
-                    "(SELECT MAX(NULLIF(o.observed_at,'')) FROM item_observations o "
-                    "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id)"
+                    "(SELECT o.observed_at FROM item_observations o "
+                    "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id "
+                    "AND o.observed_at<>'' ORDER BY o.observed_at DESC LIMIT 1)"
                     if has_history
                     and {"observed_at", "platform", "wishlist_id"}.issubset(
                         tables["item_observations"]

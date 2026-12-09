@@ -293,8 +293,9 @@ def lists(request: Request) -> HTMLResponse:
             else "0"
         )
         observed_at_expr = (
-            "(SELECT MAX(o.observed_at) FROM item_observations o "
-            "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id)"
+            "(SELECT o.observed_at FROM item_observations o "
+            "WHERE o.platform=items.platform AND o.wishlist_id=items.wishlist_id "
+            "AND o.observed_at<>'' ORDER BY o.observed_at DESC LIMIT 1)"
             if database.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_observations'"
             ).fetchone()

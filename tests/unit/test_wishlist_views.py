@@ -1252,6 +1252,42 @@ def test_history_capability_with_empty_lookback_does_not_use_last_change(tmp_pat
     assert result[("example_store", "LIST0001", "ITEM0001")] == (None, None, None)
 
 
+def test_wishlist_observation_query_indexes_cover_startup_and_sale_lookup(tmp_path) -> None:
+    import sqlite3
+    from datetime import UTC, datetime
+
+    database = build_wishlist_db(tmp_path / "wishlists.db")
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO item_observations "
+            "(observed_at,platform,wishlist_id,item_id,name,present) "
+            "VALUES (?, 'example_store','LIST0001','ITEM0001','Synthetic',1)",
+            (("2026-12-08T00:00:00+00:00",), ("2026-12-09T00:00:00+00:00",)),
+        )
+        anchor = wishlists.wishlist_sale_anchor(connection, datetime(2026, 12, 10, tzinfo=UTC))
+        anchor_plan = connection.execute(
+            "EXPLAIN QUERY PLAN SELECT observed_at FROM item_observations "
+            "WHERE observed_at<>'' ORDER BY observed_at DESC LIMIT 1"
+        ).fetchall()
+        sale_plan = connection.execute(
+            "EXPLAIN QUERY PLAN SELECT MAX(o.price_cents) FROM item_observations o "
+            "WHERE o.platform=? AND o.wishlist_id=? AND o.item_id=? AND o.present=1 "
+            "AND o.price_cents>0 AND julianday(o.observed_at)>=julianday(?)",
+            ("example_store", "LIST0001", "ITEM0001", "2026-09-02T00:00:00+00:00"),
+        ).fetchall()
+        list_plan = connection.execute(
+            "EXPLAIN QUERY PLAN SELECT observed_at FROM item_observations "
+            "WHERE platform=? AND wishlist_id=? AND observed_at<>'' "
+            "ORDER BY observed_at DESC LIMIT 1",
+            ("example_store", "LIST0001"),
+        ).fetchall()
+
+    assert anchor == datetime(2026, 12, 9, tzinfo=UTC)
+    assert any("idx_item_observations_observed_at" in str(row) for row in anchor_plan)
+    assert any("idx_item_observations_list_time" in str(row) for row in list_plan)
+    assert any("idx_item_observations_sale_lookup" in str(row) for row in sale_plan)
+
+
 def test_wishlist_original_first_seen_filter_sort_and_display_share_definition(tmp_path) -> None:
     import sqlite3
 

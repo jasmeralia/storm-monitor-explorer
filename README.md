@@ -62,6 +62,7 @@ file at `ENV_FILE`. Secrets are commented out in `.env.example`.
 | `LONG_STANDING_DAYS` | `180` | Long-standing age badge threshold. |
 | `DB_BUSY_TIMEOUT_MS` | `1000` | SQLite reader lock wait. |
 | `QUERY_TIMEOUT_MS` | `2000` | Maximum read transaction duration; must stay under 5 s. |
+| `SLOW_QUERY_MS` | `500` | Cumulative SQLite execution and fetch time in milliseconds that triggers a warning. Set to `0` to disable. |
 | `CACHE_TTL_SECONDS` | `60` | Cache time-to-live. |
 | `CACHE_MAX_ENTRIES` | `256` | Per-process cache bound. |
 | `MOUNTINFO_PATH` | `/proc/self/mountinfo` | Mount table path for validation; tests and fixture screenshots can provide a synthetic table. Production leaves it unset. |
@@ -193,6 +194,10 @@ Valid tabs are `wishlists`, `trakt`, and `adult`. Invalid entries are logged and
 links use `ADULT_TAB_SLUG`, and all preset links honor `ROOT_PATH`.
 
 ## Security and operations
+
+Slow SQLite statements produce one warning when they reach `SLOW_QUERY_MS`. Both log formats
+include the source key, elapsed milliseconds, and SQL template with parameter placeholders.
+Bound values and database paths stay out of these warnings.
 
 Password login is enabled by default. The Account page lets the signed-in user change the
 password; the new Argon2id verifier is stored in `AUTH_PASSWORD_STATE_PATH`, and other sessions

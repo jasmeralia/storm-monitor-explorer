@@ -8,6 +8,9 @@
   DDL and migrations; never copy real rows, configs, tokens, paths, or host details.
 - All monitor database mounts are read-only. Rollback-journal sources are single-file mounts;
   the adult WAL source requires its own dedicated directory mount.
+- Keep slow-query logging in `ReadOnlyDatabase._connect`. Log the source key, elapsed time, and
+  SQL template. Bind user and database values, including table names used in schema inspection.
+  Avoid SQLite trace callbacks, which expose bound values.
 - Do not add personal details, real hostnames, account names, list names, or third-party repo
   links to this public project. The sole exception is the owner's GitHub username in
   `.github/CODEOWNERS`.

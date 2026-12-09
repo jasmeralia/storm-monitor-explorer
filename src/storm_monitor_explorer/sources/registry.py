@@ -47,6 +47,7 @@ def build_registry(settings: Settings, mountinfo: str | None = None) -> dict[str
                 settings.cache_ttl_seconds,
                 settings.cache_max_entries,
                 stale_after_hours,
+                slow_query_ms=settings.slow_query_ms,
             ),
             mountinfo,
             mountinfo_unavailable=mountinfo_unavailable,

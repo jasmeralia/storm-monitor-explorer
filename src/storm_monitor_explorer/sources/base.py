@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import RLock, local
 from typing import TypeVar, cast
 
+from storm_monitor_explorer.config import DEFAULT_SLOW_QUERY_MS
 from storm_monitor_explorer.db.cache import SnapshotCache, SnapshotToken, snapshot_token
 from storm_monitor_explorer.db.connection import ReadOnlyDatabase, _cached_row_count
 from storm_monitor_explorer.db.mounts import (
@@ -22,7 +23,12 @@ from storm_monitor_explorer.db.mounts import (
     validate_mount_shape,
     wal_header,
 )
-from storm_monitor_explorer.db.schema import SchemaResult, SchemaSpec, classify_schema
+from storm_monitor_explorer.db.schema import (
+    SchemaResult,
+    SchemaSpec,
+    classify_schema,
+    inspect_schema,
+)
 
 T = TypeVar("T")
 
@@ -88,6 +94,7 @@ class SourceDefinition:
     cache_ttl_seconds: int = 60
     cache_max_entries: int = 256
     stale_after_hours: int = 48
+    slow_query_ms: int = DEFAULT_SLOW_QUERY_MS
 
 
 class SQLiteSource:
@@ -106,6 +113,8 @@ class SQLiteSource:
             mountinfo=mountinfo,
             cache_ttl_seconds=definition.cache_ttl_seconds,
             cache_max_entries=definition.cache_max_entries,
+            source_key=definition.key,
+            slow_query_ms=definition.slow_query_ms,
         )
         self.schema_cache: SnapshotCache[SchemaResult] = SnapshotCache(
             definition.cache_ttl_seconds, definition.cache_max_entries
@@ -409,14 +418,7 @@ class SQLiteSource:
         def inspect(  # pylint: disable=too-many-branches
             database: sqlite3.Connection,
         ) -> tuple[str | None, list[tuple[str, str | None]]]:
-            tables = {
-                str(row[0]): {
-                    str(col[1]) for col in database.execute(f'PRAGMA table_info("{row[0]}")')
-                }
-                for row in database.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-                )
-            }
+            tables = inspect_schema(database)
             group_cols: tuple[str, ...]
             if self.definition.key == "wishlists":
                 table, time_col, group_cols = "items", "last_seen", ("platform", "wishlist_id")
@@ -424,7 +426,7 @@ class SQLiteSource:
                 table, time_col, group_cols = "watchlist_items", "last_seen_at", ()
             else:
                 table, time_col, group_cols = "seen_items", "first_seen_at", ("site_name",)
-            columns = tables.get(table, set())
+            columns = tables.get(table, {})
             if self.definition.key == "adult" and "price_checked_at" in columns:
                 time_col = "price_checked_at"
             if time_col not in columns:
@@ -462,7 +464,7 @@ class SQLiteSource:
             }[self.definition.key]
             stamps: list[str] = []
             for candidate_table, candidate_column in timestamp_candidates:
-                if candidate_column in tables.get(candidate_table, set()):
+                if candidate_column in tables.get(candidate_table, {}):
                     row = database.execute(
                         f'SELECT MAX(NULLIF("{candidate_column}",\'\')) FROM "{candidate_table}"'
                     ).fetchone()
@@ -486,7 +488,7 @@ class SQLiteSource:
             if self.definition.key == "adult" and "pricing_model" in columns:
                 # Subscription freshness is the site's successful-scan heartbeat when the
                 # database records one. A site without a heartbeat row is stale, not fresh.
-                heartbeat_columns = tables.get("site_scan_state", set())
+                heartbeat_columns = tables.get("site_scan_state", {})
                 if {"site_name", "last_success_at"}.issubset(heartbeat_columns):
                     subscription_time = (
                         "(SELECT NULLIF(s.\"last_success_at\",'') FROM site_scan_state s "

@@ -8,6 +8,7 @@ import hashlib
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from os import PathLike
 from pathlib import Path
 from urllib.parse import quote
 
@@ -40,12 +41,12 @@ class SchemaResult:
 def inspect_schema(database: str | Path | sqlite3.Connection) -> dict[str, dict[str, str]]:
     """Return declared types for all table columns, never relying on column order."""
     close = False
-    if isinstance(database, sqlite3.Connection):
-        connection = database
-    else:
+    if isinstance(database, (str, PathLike)):
         uri_path = quote(str(Path(database).resolve()), safe="/")
         connection = sqlite3.connect(f"file:{uri_path}?mode=ro", uri=True)
         close = True
+    else:
+        connection = database
     try:
         table_names = [
             str(row[0])
@@ -55,10 +56,12 @@ def inspect_schema(database: str | Path | sqlite3.Connection) -> dict[str, dict[
         ]
         result: dict[str, dict[str, str]] = {}
         for table in table_names:
-            quoted_table = table.replace('"', '""')
             result[table] = {
-                str(row[1]): str(row[2] or "")
-                for row in connection.execute(f'PRAGMA table_info("{quoted_table}")')
+                str(row[0]): str(row[1] or "")
+                # Resolve the pragma outside the monitor's schema to avoid name shadowing.
+                for row in connection.execute(
+                    "SELECT name, type FROM temp.pragma_table_info(?)", (table,)
+                )
             }
         return result
     finally:

@@ -15,6 +15,7 @@ from threading import RLock, local
 from typing import TypeVar
 from urllib.parse import quote
 
+from storm_monitor_explorer.config import DEFAULT_SLOW_QUERY_MS
 from storm_monitor_explorer.db.mounts import (
     classify_mount,
     is_writable_directory_mount,
@@ -23,6 +24,7 @@ from storm_monitor_explorer.db.mounts import (
     validate_mount_shape,
     wal_header,
 )
+from storm_monitor_explorer.db.slow_queries import SlowQueryConnection
 
 T = TypeVar("T")
 
@@ -39,7 +41,12 @@ class ReadOnlyDatabase:
         cache_ttl_seconds: int = 60,
         cache_max_entries: int = 256,
         cache_max_rows: int = 25_000,
+        *,
+        source_key: str = "unknown",
+        slow_query_ms: int = DEFAULT_SLOW_QUERY_MS,
     ) -> None:
+        if slow_query_ms < 0:
+            raise ValueError("slow_query_ms must be non-negative")
         self.path = Path(path)
         self.busy_timeout_ms = busy_timeout_ms
         self.query_timeout_ms = query_timeout_ms
@@ -47,6 +54,8 @@ class ReadOnlyDatabase:
         self.cache_ttl_seconds = cache_ttl_seconds
         self.cache_max_entries = cache_max_entries
         self.cache_max_rows = cache_max_rows
+        self.source_key = source_key
+        self.slow_query_ms = slow_query_ms
         self._degraded_state = local()
         self._last_success: OrderedDict[str, tuple[float, object]] = OrderedDict()
         self._cache_lock = RLock()
@@ -94,7 +103,11 @@ class ReadOnlyDatabase:
             check_same_thread=False,
             isolation_level=None,
             timeout=self.busy_timeout_ms / 1000,
+            factory=SlowQueryConnection if self.slow_query_ms else sqlite3.Connection,
         )
+        if isinstance(database, SlowQueryConnection):
+            database.source_key = self.source_key
+            database.slow_query_ms = self.slow_query_ms
         database.row_factory = sqlite3.Row
         database.execute("PRAGMA query_only = ON")
         database.execute(f"PRAGMA busy_timeout = {self.busy_timeout_ms}")

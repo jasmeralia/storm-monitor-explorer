@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, tzinfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from tests.unit.html_helpers import has_sort_header, table_headers
 from storm_monitor_explorer.app import create_app
 from storm_monitor_explorer.config import Settings
 from storm_monitor_explorer.sources import wishlists
-from storm_monitor_explorer.web import params
+from storm_monitor_explorer.web import params, routes_wishlists
 
 
 def settings_for(path: str, **values: object) -> Settings:
@@ -942,9 +943,17 @@ def test_lists_include_never_stored_configured_entries(tmp_path) -> None:
     assert "never stored" in response.text
 
 
-def test_more_wishlist_price_date_and_change_filters(tmp_path) -> None:
+def test_more_wishlist_price_date_and_change_filters(tmp_path, monkeypatch) -> None:
     database = build_wishlist_db(tmp_path / "wishlists.db")
     client = TestClient(create_app(settings_for(str(database))))
+
+    class FixedDateTime:
+        @staticmethod
+        def now(tz: tzinfo | None = None) -> datetime:
+            return datetime(2026, 12, 2, tzinfo=tz or UTC)
+
+    monkeypatch.setattr(routes_wishlists, "datetime", FixedDateTime)
+
     known = client.get("/wishlists?price_known=known")
     assert "Item 0001" in known.text and "Item 0002" not in known.text
     unknown = client.get("/wishlists?price_known=unknown")
